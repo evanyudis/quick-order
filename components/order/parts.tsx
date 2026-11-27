@@ -1,14 +1,11 @@
 "use client";
 
-// PROTOTYPE ONLY — the Kasir screen pieces every variant shares, so the
-// comparison is only about how a spoken item lands in the cart.
-
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, useTransform } from "motion/react";
 import { ArrowUp, Check, Keyboard, Mic, Square, Undo2, X } from "lucide-react";
 import { brand, byId, rupiah, type Size } from "@/lib/menu";
-import { lineTotal, type Line, type Order } from "./engine";
-import { ease, ms, spring } from "./tune";
+import { lineTotal, type Line, type Order } from "@/components/order/use-order";
+import { ease, ms, spring } from "@/lib/motion";
 
 /* ---------------- naming ---------------- */
 

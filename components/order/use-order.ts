@@ -1,8 +1,6 @@
 "use client";
 
-// PROTOTYPE ONLY. A local stand-in for the Groq STT + LLM pipeline so the
-// listening → cart moment can be judged without a backend. Deleted after the
-// direction is decided.
+// Simulated speech pipeline for the demo. It will be replaced by the real /api/order pipeline later.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValue } from "motion/react";
