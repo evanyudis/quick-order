@@ -1,0 +1,69 @@
+export type Size = "S" | "M" | "L";
+
+export type Modifier = { id: string; label: string; aliases: string[] };
+
+export type MenuItem = {
+  id: string;
+  name: string;
+  category: "burger" | "ayam" | "nasi" | "sides" | "minuman" | "dessert";
+  aliases: string[];
+  price?: number;
+  sizes?: Partial<Record<Size, number>>;
+  modifiers?: Modifier[];
+  /** Product photo under /public. Square, one item per frame, same background across the set. */
+  photo: string;
+};
+
+export type Combo = {
+  id: string;
+  name: string;
+  saving: number;
+  slots: { category: MenuItem["category"]; size?: Size }[];
+};
+
+const ICE: Modifier[] = [
+  { id: "no-ice", label: "Tanpa es", aliases: ["tanpa es", "gak pake es", "nggak pake es", "no ice"] },
+  { id: "less-ice", label: "Es sedikit", aliases: ["less ice", "es dikit", "es sedikit"] },
+];
+
+export const brand = { name: "Burger Ngebut", outlet: "Kemang", table: "12" };
+
+const photo = (id: string) => `/menu/${id}.webp`;
+
+// Prices follow real Indonesian fast-food levels (Rp, tax included), checked against promo
+// and menu reports in 2026. Names and photos are original to this project.
+export const items: MenuItem[] = [
+  { id: "burger-keju", name: "Burger Keju", category: "burger", aliases: ["burger keju", "cheeseburger", "cheese burger", "burger"], price: 28000, photo: photo("burger-keju") },
+  { id: "double-burger-keju", name: "Double Burger Keju", category: "burger", aliases: ["double burger keju", "double cheeseburger", "double burger", "double"], price: 41000, photo: photo("double-burger-keju") },
+  { id: "burger-ayam", name: "Burger Ayam Crispy", category: "burger", aliases: ["burger ayam crispy", "burger ayam", "chicken burger"], price: 32000, photo: photo("burger-ayam") },
+  { id: "burger-udang", name: "Burger Udang", category: "burger", aliases: ["burger udang", "shrimp burger", "burger seafood", "udang"], price: 34000, photo: photo("burger-udang") },
+  { id: "burger-bacon", name: "Burger Bacon Keju", category: "burger", aliases: ["burger bacon keju", "burger bacon", "bacon"], price: 38000, photo: photo("burger-bacon") },
+  { id: "ngebut-spesial", name: "Ngebut Spesial", category: "burger", aliases: ["ngebut spesial", "spesial", "special"], price: 52000, photo: photo("ngebut-spesial") },
+  { id: "ayam-goreng", name: "Ayam Goreng Krispi", category: "ayam", aliases: ["ayam goreng krispi", "ayam goreng", "ayam krispi", "ayam"], price: 20000, photo: photo("ayam-goreng") },
+  { id: "ayam-pedas", name: "Ayam Goreng Pedas", category: "ayam", aliases: ["ayam goreng pedas", "ayam pedas", "ayam spicy"], price: 21000, photo: photo("ayam-pedas") },
+  { id: "nugget", name: "Chicken Strips", category: "ayam", aliases: ["chicken strips", "strips", "nugget", "nuget", "tenders"], price: 28000, photo: photo("nugget") },
+  { id: "nasi", name: "Nasi Putih", category: "nasi", aliases: ["nasi putih", "nasi"], price: 7000, photo: photo("nasi") },
+  { id: "kentang", name: "Kentang Goreng", category: "sides", aliases: ["kentang goreng", "kentang", "french fries", "fries"], sizes: { S: 14000, M: 19000, L: 24000 }, photo: photo("kentang") },
+  { id: "cola", name: "Cola", category: "minuman", aliases: ["cola", "coca cola", "coke", "kola"], sizes: { S: 11000, M: 14000, L: 17000 }, modifiers: ICE, photo: photo("cola") },
+  { id: "es-teh", name: "Es Teh Manis", category: "minuman", aliases: ["es teh manis", "es teh", "teh manis", "teh"], sizes: { S: 8000, M: 10000, L: 12000 }, modifiers: ICE, photo: photo("es-teh") },
+  { id: "jeruk", name: "Jus Jeruk", category: "minuman", aliases: ["jus jeruk", "jeruk", "orange juice"], sizes: { S: 12000, M: 15000, L: 18000 }, modifiers: ICE, photo: photo("jeruk") },
+  { id: "kopi-susu", name: "Kopi Susu", category: "minuman", aliases: ["kopi susu", "kopi"], price: 20000, modifiers: ICE, photo: photo("kopi-susu") },
+  { id: "air", name: "Air Mineral", category: "minuman", aliases: ["air mineral", "air putih", "aqua", "air"], price: 7000, photo: photo("air") },
+  { id: "cone", name: "Es Krim Cone", category: "dessert", aliases: ["es krim cone", "es krim", "cone"], price: 9000, photo: photo("cone") },
+  { id: "sundae", name: "Sundae Cokelat", category: "dessert", aliases: ["sundae cokelat", "sundae coklat", "sundae", "sunday"], price: 16000, photo: photo("sundae") },
+  { id: "pie", name: "Pie Apel", category: "dessert", aliases: ["pie apel", "apple pie", "pie"], price: 13000, photo: photo("pie") },
+];
+
+export const combos: Combo[] = [
+  { id: "paket-burger", name: "Paket Burger", saving: 9000, slots: [{ category: "burger" }, { category: "sides", size: "M" }, { category: "minuman", size: "M" }] },
+  { id: "paket-ayam", name: "Paket Ayam", saving: 6000, slots: [{ category: "ayam" }, { category: "nasi" }, { category: "minuman", size: "M" }] },
+];
+
+export const byId = Object.fromEntries(items.map((i) => [i.id, i])) as Record<string, MenuItem>;
+
+export function unitPrice(item: MenuItem, size?: Size) {
+  if (item.sizes) return item.sizes[size ?? "M"] ?? 0;
+  return item.price ?? 0;
+}
+
+export const rupiah = (n: number) => "Rp" + n.toLocaleString("id-ID");

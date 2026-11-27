@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  /* Fast-food familiar: ketchup red carries action, mustard yellow carries highlight.
+     Yellow is only ever a fill under dark ink, never text on white. Neutrals lean a hair toward the red. */
+  --bg: oklch(1 0 0);
+  --surface: oklch(1 0 0);
+  --fill: oklch(0.958 0.003 27);
+  --fill-strong: oklch(0.91 0.005 27);
+  --ink: oklch(0.2 0.01 27);
+  --muted: oklch(0.47 0.01 27);
+  --faint: oklch(0.62 0.008 27);
+  --line: oklch(0.2 0.01 27 / 0.1);
+  --line-strong: oklch(0.2 0.01 27 / 0.18);
+  --brand: oklch(0.575 0.215 28);
+  --on-brand: oklch(1 0 0);
+  --yellow: oklch(0.87 0.165 88);
+  --brand-soft: oklch(0.965 0.06 95);
+  --review: oklch(0.5 0.115 62);
+  --hairline: 1px;
+  --elevation-raised: 0 0 0 1px oklch(0.2 0.01 27 / 0.06), 0 1px 3px oklch(0.2 0.01 27 / 0.05), 0 6px 16px -6px oklch(0.2 0.01 27 / 0.1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media only screen and (min-resolution: 192dpi) {
+  :root { --hairline: 0.5px; }
+}
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior-y: none;
+  font-family: var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
+  font-synthesis: none;
+}
+
+body { margin: 0; min-height: 100dvh; background: var(--bg); }
+
+@layer base {
+  button, a, input, textarea { touch-action: manipulation; }
+  button { -webkit-user-select: none; user-select: none; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+.press { transition: scale 150ms var(--ease-out); }
+.press:active { scale: 0.96; }
+
+@media (prefers-reduced-motion: reduce) {
+  .press { transition: none; }
+  .press:active { scale: 1; }
+}
