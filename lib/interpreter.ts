@@ -27,7 +27,8 @@ ${catalog()}
 
 Operasi (field "type"):
 - add: itemId, qty (default 1), size (S/M/L, hanya jika item punya size dan pelanggan menyebut), modifierIds (hanya dari mod item itu), ambiguous (true jika pelanggan hanya bilang "burger" tanpa jenis, pakai itemId burger-keju; atau "pahe" tanpa nomor, pakai pahe-1).
-- update: lineId dari KERANJANG, qty/size/modifierIds yang berubah. Dipakai untuk koreksi ("jadi tiga", "ganti besar").
+- update: lineId dari KERANJANG, qty/size/modifierIds yang berubah; yang tidak berubah null. Dipakai untuk koreksi ("jadi tiga", "ganti besar").
+- Field yang tidak dipakai suatu operasi diisi null.
 - remove: lineId. Untuk "batal", "gak jadi".
 - clear: kosongkan semuanya.
 - checkout: pelanggan selesai ("udah itu aja", "itu aja", "sudah").
@@ -38,6 +39,7 @@ Aturan:
 - Angka kata: satu=1, dua=2, tiga=3, dst. "sepasang"=2.
 - Modifier hanya untuk sebagian ("cola dua, yang satu tanpa es"): add cola qty 1 tanpa modifier, lalu add cola qty 1 dengan modifier tanpa es.
 - Koreksi menyentuh baris yang sudah ada di KERANJANG lewat lineId. Jangan membuat baris baru untuk koreksi.
+- Cocokkan ke nama atau alias secara longgar: beda ejaan, urutan kata, atau salah dengar ("cokelat"/"coklat", "pie apel"/"apple pie") tetap item yang sama.
 - Item di luar menu: jangan dibuat, taruh frasa aslinya di "unrecognized".
 - Kalimat terpotong di akhir (diakhiri angka atau "dan/sama"): jangan diproses, taruh potongan itu di "carryover". Selain itu carryover = "".
 - Jangan pernah mengarang itemId atau lineId.
@@ -58,15 +60,16 @@ export const RESPONSE_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["type"],
+        // Strict mode (constrained decoding) needs every key listed; a field that does not apply is null.
+        required: ["type", "itemId", "lineId", "qty", "size", "modifierIds", "ambiguous"],
         properties: {
           type: { type: "string", enum: ["add", "update", "remove", "clear", "checkout"] },
-          itemId: { type: "string" },
-          lineId: { type: "string" },
-          qty: { type: "integer" },
-          size: { type: "string", enum: ["S", "M", "L"] },
-          modifierIds: { type: "array", items: { type: "string" } },
-          ambiguous: { type: "boolean" },
+          itemId: { type: ["string", "null"] },
+          lineId: { type: ["string", "null"] },
+          qty: { type: ["integer", "null"] },
+          size: { type: ["string", "null"], enum: ["S", "M", "L", null] },
+          modifierIds: { type: ["array", "null"], items: { type: "string" } },
+          ambiguous: { type: ["boolean", "null"] },
         },
       },
     },

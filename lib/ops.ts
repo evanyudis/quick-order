@@ -51,7 +51,7 @@ export function validateOps(raw: unknown, cart: Line[]): OpReport {
       if (qty !== undefined) op.qty = qty;
       const size = asString(entry.size) as Size;
       if (SIZES.has(size) && item?.sizes?.[size] !== undefined) op.size = size;
-      if (Array.isArray(entry.modifierIds) && item) {
+      if (Array.isArray(entry.modifierIds) && entry.modifierIds.length && item) {
         op.modifierIds = cleanMods(item, entry.modifierIds.filter((m): m is string => typeof m === "string"));
       }
       ops.push(op);

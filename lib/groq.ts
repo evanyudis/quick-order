@@ -53,7 +53,9 @@ export async function interpret(userMessage: string): Promise<unknown> {
       body: JSON.stringify({
         model: model.llm(),
         temperature: 0,
-        max_tokens: 600,
+        // Reasoning tokens count against this budget: at 600 a harder sentence spent it all thinking, emitted no JSON
+        // and Groq answered 400 "Failed to validate JSON". 1500 leaves room for the reasoning plus the ops.
+        max_tokens: 1500,
         reasoning_effort: process.env.GROQ_REASONING || "medium",
         response_format: responseFormat,
         messages: [
@@ -63,7 +65,8 @@ export async function interpret(userMessage: string): Promise<unknown> {
       }),
     });
 
-  const schema = { type: "json_schema", json_schema: { name: "cart_ops", schema: RESPONSE_SCHEMA } };
+  // strict: Groq constrains decoding to the schema, so the output always parses and matches it.
+  const schema = { type: "json_schema", json_schema: { name: "cart_ops", strict: true, schema: RESPONSE_SCHEMA } };
   let res = await request(schema);
   // Groq occasionally rejects a generation that strayed from the schema ("Failed to validate JSON"); a second try
   // usually passes. If it fails again, the model may not accept a schema at all: fall back to plain JSON mode.
