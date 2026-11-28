@@ -199,7 +199,7 @@ export function MicButton({ order }: { order: Order }) {
     <button
       aria-label={on ? "Berhenti mendengarkan" : "Pesan dengan suara"}
       aria-pressed={on}
-      onClick={on ? order.stop : order.startDemo}
+      onClick={on ? order.stop : order.startMic}
       className="press relative grid size-16 shrink-0 place-items-center rounded-full bg-[var(--brand)] text-[var(--on-brand)]"
     >
       {on && !reduce && <motion.span aria-hidden className="absolute inset-0 rounded-full bg-[var(--brand)]" style={{ scale: ring, opacity: ringOpacity }} />}

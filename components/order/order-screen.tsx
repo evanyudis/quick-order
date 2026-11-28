@@ -52,7 +52,9 @@ export default function OrderScreen() {
 
         {/* transcript: the sentence being spoken + the one before it */}
         <div className="relative mb-3 h-[68px] overflow-hidden px-1" aria-live="polite">
-          {recent.length === 0 ? (
+          {order.error && order.phase === "idle" ? (
+            <p role="alert" className="pt-1 text-[15px] leading-snug text-[var(--review)]">{order.error}</p>
+          ) : recent.length === 0 ? (
             <p className="pt-5 text-[15px] text-[var(--faint)]">{order.phase === "listening" ? "Mendengarkan…" : "Contoh: “dua burger keju, kentang large satu”"}</p>
           ) : (
             <div className="flex h-full flex-col justify-end">

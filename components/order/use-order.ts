@@ -1,29 +1,24 @@
 "use client";
 
-// Simulated speech pipeline for the demo. It will be replaced by the real /api/order pipeline later.
+// Order state. Sentences reach the cart through POST /api/order (speech-to-text, then an LLM that
+// emits cart ops). `?demo` swaps the mic for a scripted one, and typed text falls back to a small
+// keyword parser when the server has no GROQ_API_KEY, so the screen works without any setup.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValue } from "motion/react";
-import { byId, combos, items, unitPrice, type MenuItem, type Size } from "@/lib/menu";
+import { byId, type Size } from "@/lib/menu";
+import { applyOps, cartTotal, findCombo, lineTotal, newLineId, type ApplyResult, type Line, type Op } from "@/lib/cart";
+import { parseOffline } from "@/lib/offline-parser";
+import { MicError, startRecorder, type Recorder } from "@/components/order/recorder";
 
-export type Line = {
-  id: string;
-  itemId: string;
-  qty: number;
-  size?: Size;
-  mods: string[];
-  rev: number;
-  review?: { kind: "item" | "size"; candidates: string[] };
-  combo?: { name: string; parts: string[]; price: number };
-};
+export { lineTotal, type Line };
 
 export type Utterance = {
   id: string;
   words: string[];
-  shown: number; // how many words have been "heard" so far
+  shown: number; // how many words are visible
   state: "speaking" | "thinking" | "done";
-  hits: string[]; // phrases that produced ops
-  misses: string[]; // phrases nothing matched
+  misses: string[]; // phrases the menu could not match
 };
 
 export type Phase = "idle" | "listening";
@@ -37,167 +32,39 @@ export const DEMO_SCRIPT = [
   "udah itu aja",
 ];
 
-/* ---------------- interpreter (stand-in for the LLM) ---------------- */
-
-const NUM: Record<string, number> = {
-  satu: 1, se: 1, sebiji: 1, dua: 2, sepasang: 2, tiga: 3, empat: 4, lima: 5,
-  enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10,
-};
-const SIZE: Record<string, Size> = {
-  large: "L", besar: "L", gede: "L", l: "L", medium: "M", sedang: "M", m: "M", small: "S", kecil: "S", s: "S",
-};
-
-const norm = (t: string) =>
-  ` ${t.toLowerCase().replace(/[.,!?;]/g, " | ").replace(/(\w+)nya\b/g, "$1").replace(/\s+/g, " ").trim()} `;
-
-const ALIASES = items
-  .flatMap((it) => it.aliases.map((a) => ({ alias: ` ${a} `, item: it })))
-  .sort((a, b) => b.alias.length - a.alias.length);
-
-const GENERIC = new Set([" burger ", " ayam "]);
-
-function findItem(seg: string): { item: MenuItem; generic: boolean } | null {
-  const hit = ALIASES.find((a) => seg.includes(a.alias));
-  return hit ? { item: hit.item, generic: GENERIC.has(hit.alias) } : null;
-}
-function findQty(seg: string) {
-  const d = seg.match(/ (\d+) /);
-  if (d) return Number(d[1]);
-  for (const w of seg.trim().split(" ")) if (NUM[w]) return NUM[w];
-  return null;
-}
-function findSize(seg: string) {
-  for (const w of seg.trim().split(" ")) if (SIZE[w]) return SIZE[w];
-  return undefined;
-}
-function findMods(seg: string, item?: MenuItem) {
-  const pool = item?.modifiers ?? items.flatMap((i) => i.modifiers ?? []);
-  return [...new Set(pool.filter((m) => m.aliases.some((a) => seg.includes(` ${a} `))).map((m) => m.id))];
-}
-
-let uid = 0;
-const nextId = () => `l${++uid}`;
-
-export function interpret(text: string, cart: Line[]) {
-  let lines = cart.map((l) => ({ ...l }));
-  const touched = new Set<string>();
-  const hits: string[] = [];
-  const misses: string[] = [];
-  let checkout = false;
-  const lastAdded: string[] = [];
-
-  const segments = norm(text)
-    .split(/ (?:\||dan|sama|terus|trus|tapi|eh|plus)(?= )/)
-    .map((s) => ` ${s.trim()} `)
-    .filter((s) => s.trim());
-
-  for (const raw of segments) {
-    const seg = raw.replace(/ (mas|mbak|kak|deh|ya|dong|aja|juga|yang) /g, " ").replace(/\s+/g, " ");
-    const phrase = raw.trim();
-    if (!seg.trim()) continue;
-
-    if (/ (udah|sudah|udh) (itu )?(aja|saja|doang)? /.test(raw) || / itu (aja|saja) /.test(raw)) {
-      checkout = true;
-      hits.push(phrase);
-      continue;
-    }
-
-    const found = findItem(seg);
-    const qty = findQty(seg);
-
-    // "yang satu tanpa es" → split one unit off the last line
-    if (!found && lastAdded.length) {
-      const mods = findMods(seg);
-      const target = lines.find((l) => l.id === lastAdded[lastAdded.length - 1]);
-      if (mods.length && target) {
-        const n = Math.min(qty ?? 1, target.qty);
-        if (n >= target.qty) {
-          target.mods = [...new Set([...target.mods, ...mods])];
-          target.rev++;
-          touched.add(target.id);
-        } else {
-          target.qty -= n;
-          target.rev++;
-          touched.add(target.id);
-          const split: Line = { ...target, id: nextId(), qty: n, mods: [...new Set([...target.mods, ...mods])], rev: 0 };
-          lines.splice(lines.indexOf(target) + 1, 0, split);
-          touched.add(split.id);
-        }
-        hits.push(phrase);
-        continue;
-      }
-    }
-
-    if (!found) {
-      if (phrase.length > 2) misses.push(phrase);
-      continue;
-    }
-    const { item, generic } = found;
-
-    // corrections: "batal", "jadi tiga"
-    const existing = [...lines].reverse().find((l) =>
-      !l.combo && (generic ? byId[l.itemId].category === item.category : l.itemId === item.id),
-    );
-    if (/ (batal|gak jadi|nggak jadi|ga jadi|hapus|cancel) /.test(seg) && existing) {
-      lines = lines.filter((l) => l !== existing);
-      hits.push(phrase);
-      continue;
-    }
-    if (/ jadi /.test(seg) && existing && qty) {
-      existing.qty = qty;
-      existing.rev++;
-      touched.add(existing.id);
-      hits.push(phrase);
-      continue;
-    }
-
-    const size = item.sizes ? findSize(seg) : undefined;
-    const mods = findMods(seg, item);
-    let review: Line["review"];
-    if (generic) review = { kind: "item", candidates: items.filter((i) => i.category === item.category).map((i) => i.id) };
-    else if (item.sizes && !size) review = { kind: "size", candidates: ["S", "M", "L"] };
-
-    const same = lines.find(
-      (l) => !l.combo && !l.review && !review && l.itemId === item.id && l.size === (item.sizes ? size : undefined) && l.mods.join() === mods.join(),
-    );
-    if (same) {
-      same.qty += qty ?? 1;
-      same.rev++;
-      touched.add(same.id);
-      lastAdded.push(same.id);
-    } else {
-      const line: Line = { id: nextId(), itemId: item.id, qty: qty ?? 1, size: item.sizes ? size ?? "M" : undefined, mods, rev: 0, review };
-      lines.push(line);
-      touched.add(line.id);
-      lastAdded.push(line.id);
-    }
-    hits.push(phrase);
-  }
-
-  return { lines, touched: [...touched], hits, misses, checkout };
-}
-
-export function lineTotal(l: Line) {
-  return (l.combo ? l.combo.price : unitPrice(byId[l.itemId], l.size)) * l.qty;
-}
-
-export function findCombo(lines: Line[]) {
-  for (const c of combos) {
-    const picks = c.slots.map((s) => lines.find((l) => !l.combo && l.review?.kind !== "item" && byId[l.itemId].category === s.category));
-    if (picks.every(Boolean)) {
-      const parts = picks as Line[];
-      const full = parts.reduce((sum, l) => sum + unitPrice(byId[l.itemId], l.size), 0);
-      return { combo: c, parts, price: full - c.saving, saving: c.saving };
-    }
-  }
-  return null;
-}
-
-/* ---------------- simulation hook ---------------- */
-
 const WORD_MS = 230;
 const PAUSE_MS = 700;
 const THINK_MS = 650;
+
+let uid = 0;
+
+class ApiError extends Error {
+  constructor(public code: string) {
+    super(code);
+  }
+}
+
+function demoKey() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("key");
+    if (fromUrl) window.sessionStorage.setItem("demo-key", fromUrl);
+    return window.sessionStorage.getItem("demo-key") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  denied: "Izin mikrofon ditolak. Aktifkan di pengaturan browser, atau ketik pesananmu.",
+  unsupported: "Browser ini belum bisa merekam suara. Ketik pesananmu saja.",
+  failed: "Mikrofon tidak bisa dipakai. Ketik pesananmu saja.",
+  quota_exhausted: "Layanan suara lagi penuh. Tunggu sebentar atau ketik pesananmu.",
+  unauthorized: "Layanan suara terkunci. Buka dari link demo yang benar.",
+  no_key: "Layanan suara belum aktif. Ketik pesananmu atau tambah ?demo di link.",
+  too_large: "Kalimatnya terlalu panjang. Coba dipotong.",
+  network: "Koneksi bermasalah. Coba lagi.",
+  provider_error: "Layanan suara bermasalah. Coba lagi atau ketik pesananmu.",
+};
 
 export function useOrder() {
   const [lines, setLines] = useState<Line[]>([]);
@@ -206,9 +73,13 @@ export function useOrder() {
   const [undo, setUndo] = useState<{ lines: Line[]; count: number } | null>(null);
   const [checkoutReady, setCheckoutReady] = useState(false);
   const [dismissedCombo, setDismissedCombo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const level = useMotionValue(0);
   const timers = useRef<number[]>([]);
   const speaking = useRef(false);
+  const recorder = useRef<Recorder | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const carryover = useRef("");
   const linesRef = useRef(lines);
   linesRef.current = lines;
 
@@ -216,10 +87,10 @@ export function useOrder() {
     timers.current.push(window.setTimeout(fn, ms));
   };
 
-  // mic level: speech-like noise while speaking, a quiet floor otherwise
+  // Scripted mic level for ?demo; the real recorder drives `level` itself.
   useEffect(() => {
-    if (phase !== "listening") {
-      level.set(0);
+    if (phase !== "listening" || recorder.current) {
+      if (phase !== "listening") level.set(0);
       return;
     }
     let raf = 0;
@@ -234,64 +105,149 @@ export function useOrder() {
     return () => cancelAnimationFrame(raf);
   }, [phase, level]);
 
-  const apply = useCallback((uttId: string, text: string) => {
-    const before = linesRef.current;
-    const r = interpret(text, before);
-    setUtterances((us) => us.map((u) => (u.id === uttId ? { ...u, state: "done", hits: r.hits, misses: r.misses } : u)));
-    if (r.touched.length || r.lines.length !== before.length) {
-      setUndo({ lines: before, count: Math.max(r.touched.length, 1) });
-      linesRef.current = r.lines;
-      setLines(r.lines);
+  const commit = useCallback((before: Line[], result: ApplyResult) => {
+    if (result.touched.length || result.lines.length !== before.length) {
+      setUndo({ lines: before, count: Math.max(result.touched.length, 1) });
+      linesRef.current = result.lines;
+      setLines(result.lines);
     }
-    if (r.checkout) setCheckoutReady(true);
+    if (result.checkout) setCheckoutReady(true);
   }, []);
 
-  const pushUtterance = (text: string, typed: boolean) => {
-    const id = `u${++uid}`;
-    const words = text.split(" ");
-    setUtterances((us) => [...us.slice(-2), { id, words, shown: typed ? words.length : 0, state: typed ? "thinking" : "speaking", hits: [], misses: [] }]);
-    return id;
-  };
+  const patchUtterance = (id: string, patch: Partial<Utterance>) =>
+    setUtterances((us) => us.map((u) => (u.id === id ? { ...u, ...patch } : u)));
+
+  const addUtterance = (u: Utterance) => setUtterances((us) => [...us.slice(-2), u]);
+
+  /** Applies ops from either pipeline and settles the utterance that produced them. */
+  const settle = useCallback(
+    (uttId: string, transcript: string, ops: Op[], unrecognized: string[]) => {
+      if (!transcript) {
+        setUtterances((us) => us.filter((u) => u.id !== uttId));
+        return;
+      }
+      const words = transcript.split(/\s+/);
+      patchUtterance(uttId, { words, shown: words.length, state: "done", misses: unrecognized });
+      const before = linesRef.current;
+      commit(before, applyOps(before, ops));
+    },
+    [commit],
+  );
+
+  const fail = useCallback((uttId: string, code: string) => {
+    setUtterances((us) => us.filter((u) => u.id !== uttId));
+    setError(MESSAGES[code] ?? MESSAGES.provider_error);
+  }, []);
+
+  /** One sentence through the server. Sequential, so cart ops always apply in the order they were spoken. */
+  const send = useCallback(
+    (payload: { audio?: Blob; text?: string }, uttId: string) => {
+      chain.current = chain.current.then(async () => {
+        try {
+          const form = new FormData();
+          if (payload.audio) form.append("audio", payload.audio, "utterance.wav");
+          if (payload.text !== undefined) form.append("text", payload.text);
+          form.append(
+            "cart",
+            JSON.stringify(linesRef.current.filter((l) => !l.combo).map(({ id, itemId, qty, size, mods }) => ({ id, itemId, qty, size, mods }))),
+          );
+          form.append("carryover", carryover.current);
+
+          let res: Response;
+          try {
+            res = await fetch("/api/order", { method: "POST", headers: { "x-demo-key": demoKey() }, body: form });
+          } catch {
+            throw new ApiError("network");
+          }
+          if (!res.ok) throw new ApiError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "provider_error");
+          const data = (await res.json()) as { transcript: string; ops: Op[]; carryover: string; unrecognized: string[] };
+          carryover.current = data.carryover;
+          settle(uttId, data.transcript, data.ops, data.unrecognized);
+        } catch (e) {
+          const code = e instanceof ApiError ? e.code : "provider_error";
+          // Typed text still works without a server key: use the keyword parser instead of failing.
+          if (payload.text !== undefined && (code === "no_key" || code === "network")) {
+            const { ops, unrecognized } = parseOffline(payload.text, linesRef.current);
+            settle(uttId, payload.text, ops, unrecognized);
+          } else {
+            fail(uttId, code);
+          }
+        }
+      });
+    },
+    [settle, fail],
+  );
 
   const stop = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
     speaking.current = false;
+    recorder.current?.stop();
+    recorder.current = null;
     setPhase("idle");
-    setUtterances((us) => us.filter((u) => u.state === "done"));
   }, []);
 
   const startDemo = useCallback(() => {
     stop();
+    setError(null);
     setPhase("listening");
     let at = 450;
     DEMO_SCRIPT.forEach((text) => {
-      let id = "";
+      const id = `u${++uid}`;
       const words = text.split(" ");
       later(() => {
-        id = pushUtterance(text, false);
+        addUtterance({ id, words, shown: 0, state: "speaking", misses: [] });
         speaking.current = true;
       }, at);
-      words.forEach((_, i) => {
-        later(() => setUtterances((us) => us.map((u) => (u.id === id ? { ...u, shown: i + 1 } : u))), at + 120 + i * WORD_MS);
-      });
+      words.forEach((_, i) => later(() => patchUtterance(id, { shown: i + 1 }), at + 120 + i * WORD_MS));
       const end = at + 120 + words.length * WORD_MS;
       later(() => (speaking.current = false), end);
-      later(() => setUtterances((us) => us.map((u) => (u.id === id ? { ...u, state: "thinking" } : u))), end + PAUSE_MS);
-      later(() => apply(id, text), end + PAUSE_MS + THINK_MS);
-      at = end + PAUSE_MS + 250; // keep talking while the last chunk is processed
+      later(() => patchUtterance(id, { state: "thinking" }), end + PAUSE_MS);
+      later(() => {
+        const { ops, unrecognized } = parseOffline(text, linesRef.current);
+        settle(id, text, ops, unrecognized);
+      }, end + PAUSE_MS + THINK_MS);
+      at = end + PAUSE_MS + 250; // keep talking while the last sentence is processed
     });
-    later(() => setPhase("idle"), at + THINK_MS + 2200); // long silence → session ends
-  }, [apply, stop]);
+    later(() => setPhase("idle"), at + THINK_MS + 2200); // long silence ends the session
+  }, [settle, stop]);
+
+  const startListening = useCallback(async () => {
+    stop();
+    setError(null);
+    carryover.current = "";
+    try {
+      recorder.current = await startRecorder({
+        onLevel: (v) => level.set(level.get() + (v - level.get()) * 0.5),
+        onUtterance: (wav) => {
+          const id = `u${++uid}`;
+          addUtterance({ id, words: [], shown: 0, state: "thinking", misses: [] });
+          send({ audio: wav }, id);
+        },
+        onSessionEnd: stop,
+      });
+      setPhase("listening");
+    } catch (e) {
+      setError(MESSAGES[e instanceof MicError ? e.reason : "failed"]);
+    }
+  }, [level, send, stop]);
+
+  /** The mic button: real recording, or the scripted mic when the URL has ?demo. */
+  const startMic = useCallback(() => {
+    if (new URLSearchParams(window.location.search).has("demo")) startDemo();
+    else void startListening();
+  }, [startDemo, startListening]);
 
   const submitText = useCallback(
     (text: string) => {
       const t = text.trim();
       if (!t) return;
-      const id = pushUtterance(t, true);
-      later(() => apply(id, t), THINK_MS);
+      setError(null);
+      const id = `u${++uid}`;
+      addUtterance({ id, words: t.split(/\s+/), shown: t.split(/\s+/).length, state: "thinking", misses: [] });
+      send({ text: t }, id);
     },
-    [apply],
+    [send],
   );
 
   const mutate = useCallback((fn: (ls: Line[]) => Line[]) => {
@@ -330,7 +286,7 @@ export function useOrder() {
         .filter((l) => l.qty > 0);
       const label = (l: Line) => byId[l.itemId].name + (l.size ? ` ${l.size}` : "");
       next.push({
-        id: nextId(),
+        id: newLineId(),
         itemId: combo.parts[0].itemId,
         qty: 1,
         mods: [],
@@ -349,15 +305,24 @@ export function useOrder() {
     setUndo(null);
     setCheckoutReady(false);
     setDismissedCombo(null);
+    setError(null);
+    carryover.current = "";
   };
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout);
+      recorder.current?.stop();
+    },
+    [],
+  );
 
   return {
     lines,
     phase,
     utterances,
     level,
+    error,
     undo: undo
       ? {
           count: undo.count,
@@ -368,13 +333,13 @@ export function useOrder() {
           },
         }
       : null,
-    total: lines.reduce((s, l) => s + lineTotal(l), 0),
-    count: lines.reduce((s, l) => s + l.qty, 0),
+    total: cartTotal(lines),
+    count: lines.reduce((sum, l) => sum + l.qty, 0),
     checkoutReady,
     suggestion,
     dismissSuggestion: () => combo && setDismissedCombo(combo.parts.map((p) => p.id).join()),
     applyCombo,
-    startDemo,
+    startMic,
     stop,
     submitText,
     setQty,

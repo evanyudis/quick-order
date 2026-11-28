@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test"
+    "test": "node --import tsx --test \"test/*.test.ts\"",
+    "eval": "node --env-file-if-exists=.env.local --import tsx scripts/eval.ts"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.16",
@@ -23,6 +24,7 @@
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "tailwindcss": "^4.1.16",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   }
 }
