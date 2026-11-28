@@ -23,3 +23,7 @@ All photos are from Pexels and used under the Pexels License (free for commercia
 | `cone.webp` | https://www.pexels.com/photo/1294943/ |
 | `sundae.webp` | https://www.pexels.com/photo/8585804/ |
 | `pie.webp` | https://www.pexels.com/photo/12782728/ |
+
+## Bundles
+
+`pahe-1.webp`, `pahe-2.webp`, `pahe-spesial.webp` are composites of the cutouts above (es-teh, nasi, ayam-goreng, ayam-pedas) on the same #F4F3F1 background. PaHe 1 uses only the front drumstick of `ayam-goreng` (that photo holds two pieces), isolated with a hand-drawn contour mask. The Spesial photo shows no egg.

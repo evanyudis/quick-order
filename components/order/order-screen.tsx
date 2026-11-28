@@ -10,8 +10,9 @@ import { rupiah } from "@/lib/menu";
 import { BOUNCE, EASE, ENTER_MS, ease, ms, spring } from "@/lib/motion";
 import { lineTotal, useOrder, type Line, type Order, type Utterance } from "@/components/order/use-order";
 import { useKeyboard } from "@/components/order/use-keyboard";
+import { MenuSheet } from "@/components/order/menu-sheet";
 import {
-  CheckoutSheet, Composer, ComboCard, EmptyState, Header, KeyboardButton, MicButton, ReviewChips, Rolling, Stepper,
+  CheckoutSheet, Composer, ComboCard, EmptyState, Header, KeyboardButton, MicButton, PieceChips, ReviewChips, Rolling, Stepper,
   Thumb, UndoButton, VoiceWave, lineMeta, lineTitle, useStickToNewest,
 } from "@/components/order/parts";
 
@@ -28,6 +29,7 @@ export default function OrderScreen() {
   }, [typing]);
   const [checkout, setCheckout] = useState(false);
   const [draft, setDraft] = useState("");
+  const [menu, setMenu] = useState(false);
   const [small, setSmall] = useState(false);
   const proxyRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -48,6 +50,10 @@ export default function OrderScreen() {
     kb.close();
     setDraft("");
     setTyping(false);
+  };
+  const openMenu = () => {
+    if (typing) closeComposer();
+    setMenu(true);
   };
   const pickExample = (text: string) => {
     if (!typing) return order.submitText(text);
@@ -92,7 +98,7 @@ export default function OrderScreen() {
       }}
     >
       <input ref={proxyRef} aria-hidden tabIndex={-1} inputMode="text" className="pointer-events-none fixed left-0 top-0 size-px opacity-0" />
-      <Header order={order} />
+      <Header order={order} onMenu={openMenu} />
       <motion.section
         ref={listRef}
         data-scroll
@@ -256,6 +262,7 @@ export default function OrderScreen() {
         </div>
       </motion.div>
 
+      <MenuSheet order={order} open={menu} onClose={() => setMenu(false)} />
       <CheckoutSheet order={order} open={checkout} onClose={() => setCheckout(false)} />
     </div>
   );
@@ -379,6 +386,7 @@ function Row({ line, order, reduce, stagger: fresh }: { line: Line; order: Order
       </div>
       <div className="relative pl-[60px]">
         <ReviewChips line={line} order={order} />
+        <PieceChips line={line} order={order} />
       </div>
     </motion.li>
   );

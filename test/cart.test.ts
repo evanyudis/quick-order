@@ -106,3 +106,22 @@ test("validateOps clamps absurd quantities and tolerates non-arrays", () => {
   assert.equal((ops[0] as Extract<Op, { type: "add" }>).qty, 20);
   assert.deepEqual(validateOps("nope", []), { ops: [], unrecognized: [] });
 });
+
+test("a chicken piece request adds its surcharge per unit, and bundles scale it per piece", () => {
+  const { lines } = run([], [add("ayam-goreng", 2, { modifierIds: ["dada"] }), add("pahe-2", 1, { modifierIds: ["dada"] })]);
+  assert.equal(cartTotal([lines[0]]), 2 * (20000 + 4000));
+  assert.equal(cartTotal([lines[1]]), 52000 + 2 * 4000, "PaHe 2 has two pieces of chicken");
+});
+
+test("only one chicken piece and one ice option survive, the last one said", () => {
+  const { ops } = validateOps([{ type: "add", itemId: "pahe-1", qty: 1, modifierIds: ["sayap", "dada", "no-ice", "less-ice"] }], []);
+  assert.deepEqual((ops[0] as Extract<Op, { type: "add" }>).modifierIds, ["dada", "less-ice"]);
+  const { lines } = run([], [add("ayam-pedas", 1, { modifierIds: ["sayap", "paha-atas"] })]);
+  assert.deepEqual(lines[0].mods, ["paha-atas"]);
+});
+
+test("a piece request keeps its surcharge when the line joins a combo", () => {
+  const { lines } = run([], [add("ayam-goreng", 1, { modifierIds: ["dada"] }), add("nasi"), add("es-teh", 1, { size: "M" })]);
+  const offer = findCombo(lines)!;
+  assert.equal(offer.price, 20000 + 4000 + 7000 + 10000 - offer.saving);
+});

@@ -134,6 +134,6 @@ test("a model that rejects json_schema falls back to plain JSON mode", async () 
     },
   });
   const body = await (await POST(req({ text: "udah itu aja", cart: "[]" }))).json();
-  assert.equal(attempt, 2);
+  assert.equal(attempt, 3, "schema, one retry of the schema, then plain JSON");
   assert.deepEqual(body.ops, [{ type: "checkout" }]);
 });

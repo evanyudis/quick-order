@@ -34,3 +34,19 @@ test("a bare 'burger' is flagged ambiguous", () => {
   assert.equal(lines[0].review?.kind, "item");
   assert.equal(cartTotal(lines) > 0, true);
 });
+
+test("the number in a bundle name is not the quantity", () => {
+  const view = (t: string) => say([], t).lines.map((l) => `${l.qty} ${l.itemId}`);
+  assert.deepEqual(view("pahe dua"), ["1 pahe-2"]);
+  assert.deepEqual(view("pahe satu dua"), ["2 pahe-1"]);
+  assert.deepEqual(view("dua pahe spesial"), ["2 pahe-spesial"]);
+});
+
+test("a bare 'pahe' asks which bundle, and a chicken piece is picked up as a request", () => {
+  const pahe = say([], "pahe").lines[0];
+  assert.equal(pahe.review?.kind, "item");
+  assert.deepEqual(pahe.review?.candidates, ["pahe-1", "pahe-2", "pahe-spesial"]);
+  const ayam = say([], "ayam goreng krispi satu dada").lines[0];
+  assert.deepEqual(ayam.mods, ["dada"]);
+  assert.equal(cartTotal([ayam]), 24000);
+});

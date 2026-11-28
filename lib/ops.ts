@@ -2,7 +2,7 @@
 // validateOps keeps only what the menu and the current cart can back up and
 // reports the rest, so the model can never invent an item.
 
-import { byId, type Size } from "@/lib/menu";
+import { byId, cleanMods, type Size } from "@/lib/menu";
 import type { Line, Op } from "@/lib/cart";
 
 export type OpReport = { ops: Op[]; unrecognized: string[] };
@@ -51,9 +51,8 @@ export function validateOps(raw: unknown, cart: Line[]): OpReport {
       if (qty !== undefined) op.qty = qty;
       const size = asString(entry.size) as Size;
       if (SIZES.has(size) && item?.sizes?.[size] !== undefined) op.size = size;
-      if (Array.isArray(entry.modifierIds)) {
-        const allowed = new Set(item?.modifiers?.map((m) => m.id));
-        op.modifierIds = entry.modifierIds.filter((m): m is string => typeof m === "string" && allowed.has(m));
+      if (Array.isArray(entry.modifierIds) && item) {
+        op.modifierIds = cleanMods(item, entry.modifierIds.filter((m): m is string => typeof m === "string"));
       }
       ops.push(op);
     } else if (type === "add") {
@@ -64,13 +63,12 @@ export function validateOps(raw: unknown, cart: Line[]): OpReport {
         continue;
       }
       const size = asString(entry.size) as Size;
-      const allowed = new Set(item.modifiers?.map((m) => m.id));
       ops.push({
         type: "add",
         itemId,
         qty: Math.max(1, asQty(entry.qty, 1) ?? 1),
         size: SIZES.has(size) && item.sizes?.[size] !== undefined ? size : undefined,
-        modifierIds: Array.isArray(entry.modifierIds) ? entry.modifierIds.filter((m): m is string => typeof m === "string" && allowed.has(m)) : [],
+        modifierIds: Array.isArray(entry.modifierIds) ? cleanMods(item, entry.modifierIds.filter((m): m is string => typeof m === "string")) : [],
         ambiguous: entry.ambiguous === true ? true : undefined,
       });
     }

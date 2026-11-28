@@ -273,6 +273,27 @@ export function useOrder() {
       }),
     );
 
+  /** A tap in the menu: the same add op a spoken "satu <item>" produces, so it lands with the same motion and undo. */
+  const addItem = useCallback(
+    (itemId: string) => {
+      setError(null);
+      const before = linesRef.current;
+      commit(before, applyOps(before, [{ type: "add", itemId, qty: 1, modifierIds: [] }]));
+    },
+    [commit],
+  );
+
+  /** Swaps the line's modifiers in one exclusive group (e.g. the chicken piece); `id` null clears the group. */
+  const setGroupMod = (lineId: string, group: string, id: string | null) =>
+    mutate((ls) =>
+      ls.map((l) => {
+        if (l.id !== lineId) return l;
+        const mods = byId[l.itemId].modifiers ?? [];
+        const kept = l.mods.filter((m) => mods.find((x) => x.id === m)?.group !== group);
+        return { ...l, mods: id ? [...kept, id] : kept, rev: l.rev + 1 };
+      }),
+    );
+
   const setSize = (id: string, size: Size) =>
     mutate((ls) => ls.map((l) => (l.id === id ? { ...l, size, review: undefined, rev: l.rev + 1 } : l)));
 
@@ -343,6 +364,8 @@ export function useOrder() {
     startMic,
     stop,
     submitText,
+    addItem,
+    setGroupMod,
     setQty,
     setSize,
     resolve,

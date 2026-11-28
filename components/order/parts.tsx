@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion, useTime, useTransform, type MotionValue } from "motion/react";
-import { ArrowUp, Check, Keyboard, Mic, Square, Undo2, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Keyboard, Mic, Square, Undo2, UtensilsCrossed, X } from "lucide-react";
 import { brand, byId, rupiah, type Size } from "@/lib/menu";
 import { lineTotal, type Line, type Order } from "@/components/order/use-order";
 import { EASE, ease, ms, spring } from "@/lib/motion";
@@ -17,7 +17,7 @@ export function lineMeta(l: Line) {
   if (l.combo) return l.combo.parts.join(" · ");
   const item = byId[l.itemId];
   const mods = l.mods.map((m) => item.modifiers?.find((x) => x.id === m)?.label).filter(Boolean);
-  return [l.size && !l.review && `Ukuran ${l.size}`, ...mods].filter(Boolean).join(" · ");
+  return [item.includes?.join(" + "), l.size && !l.review && `Ukuran ${l.size}`, ...mods].filter(Boolean).join(" · ");
 }
 
 /* ---------------- product photo ---------------- */
@@ -41,18 +41,26 @@ export function Thumb({ itemId, size = 48 }: { itemId: string; size?: number }) 
 
 /* ---------------- header ---------------- */
 
-export function Header({ order }: { order: Order }) {
+export function Header({ order, onMenu }: { order: Order; onMenu: () => void }) {
   return (
     <header className="flex items-center justify-between px-5 pb-2 pt-3">
       <div>
         <p className="text-[17px] font-bold tracking-[-0.01em] text-[var(--brand)]">{brand.name}</p>
         <p className="text-[13px] text-[var(--muted)]">Meja {brand.table} · {brand.outlet}</p>
       </div>
-      {order.lines.length > 0 && (
-        <button onClick={order.reset} className="press -mr-2 h-11 rounded-full px-3 text-[14px] text-[var(--muted)]">
-          Mulai ulang
+      <div className="-mr-1 flex items-center gap-1">
+        {order.lines.length > 0 && (
+          <button onClick={order.reset} className="press h-11 rounded-full px-3 text-[14px] text-[var(--muted)]">
+            Mulai ulang
+          </button>
+        )}
+        <button
+          onClick={onMenu}
+          className="press relative inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--fill)] pl-3 pr-3.5 text-[14px] font-medium before:absolute before:-inset-1"
+        >
+          <UtensilsCrossed size={16} strokeWidth={1.75} /> Menu
         </button>
-      )}
+      </div>
     </header>
   );
 }
@@ -150,6 +158,56 @@ export function ReviewChips({ line, order }: { line: Line; order: Order }) {
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/* ---------------- chicken piece ---------------- */
+
+/** Optional paid request for a chicken piece. Collapsed by default; the cart meta shows the choice once made. */
+export function PieceChips({ line, order }: { line: Line; order: Order }) {
+  const reduce = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const pieces = byId[line.itemId].modifiers?.filter((m) => m.group === "potongan") ?? [];
+  if (line.combo || line.review || !pieces.length) return null;
+  const current = line.mods.find((m) => pieces.some((p) => p.id === m)) ?? null;
+  const pick = (id: string | null) => {
+    order.setGroupMod(line.id, "potongan", id);
+    setOpen(false);
+  };
+  const chip = (selected: boolean) =>
+    `press h-10 rounded-full px-3 text-[13px] font-medium ${selected ? "bg-[var(--ink)] text-[var(--bg)]" : "shadow-[inset_0_0_0_1px_var(--line-strong)]"}`;
+  const surcharge = (n: number) => (n % 1000 === 0 ? `+${n / 1000}rb` : `+${rupiah(n)}`);
+  return (
+    <div>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="press relative -ml-1 mt-0.5 inline-flex h-8 items-center gap-1 rounded-full px-1 text-[13px] text-[var(--muted)] before:absolute before:-inset-y-1.5 before:inset-x-0"
+      >
+        {current ? "Ganti bagian ayam" : "Pilih bagian ayam"}
+        <ChevronDown size={14} className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            className="overflow-hidden"
+            initial={reduce ? false : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0, transition: { duration: ms(160), ease: ease() } }}
+            transition={{ duration: ms(220), ease: ease() }}
+          >
+            <div className="flex flex-wrap gap-2 pb-1 pt-1.5" role="group" aria-label="Pilih bagian ayam">
+              <button onClick={() => pick(null)} className={chip(!current)}>Acak</button>
+              {pieces.map((p) => (
+                <button key={p.id} onClick={() => pick(p.id)} className={chip(current === p.id)}>
+                  {p.label} <span className="tabular opacity-60">{surcharge(p.price ?? 0)}</span>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -539,7 +597,7 @@ export function CheckoutSheet({ order, open, onClose }: { order: Order; open: bo
             ) : (
               <>
                 <p className="mb-3 text-[17px] font-semibold">Pesanan Meja {brand.table}</p>
-                <ul className="mb-4 flex max-h-[34dvh] flex-col gap-1.5 overflow-auto">
+                <ul data-scroll className="mb-4 flex max-h-[34dvh] flex-col gap-1.5 overflow-auto overscroll-contain">
                   {order.lines.map((l) => (
                     <li key={l.id} className="flex justify-between gap-3 text-[15px]">
                       <span className="min-w-0 truncate">

@@ -16,16 +16,18 @@ A mobile-first PWA concept: order food at a table by **saying** a sentence ("dua
 Done and pushed (`main`):
 - PRD, glossary (`CONTEXT.md`), 2 ADRs, `PRODUCT.md`.
 - UI finalized through prototyping: **Polos layout + Pantul motion + Rubik + red/yellow**. Prototype scaffolding is deleted; the final screen is `components/order/`.
-- 19-item realistic menu (`lib/menu.ts`) with 19 product photos (`public/menu/*.webp`).
+- 22-item realistic menu (`lib/menu.ts`) with product photos (`public/menu/*.webp`), including numbered bundles **PaHe 1 / PaHe 2 / PaHe Spesial** (category `paket`, `includes` list, priced below à la carte). Named PaHe ("Paket Hemat", a generic term) on purpose: "Paket Panas / PaNas" is a McDonald's Indonesia product name.
+- Paid **chicken-piece requests** (Dada +4rb, Paha atas +3rb, Paha bawah +2rb, Sayap +2rb; PaHe 2 doubles them) on Ayam Goreng Krispi, Ayam Goreng Pedas and the PaHe bundles. Modifiers now carry an optional `price` (per unit) and `group` (exclusive: one piece, one ice option; `cleanMods` keeps the last). Cart rows offer a collapsed "Pilih bagian ayam" chip row.
+- **Menu sheet** (`components/order/menu-sheet.tsx`): header "Menu" button, bottom sheet with category tabs, no detail pages; + adds the same op as a spoken "satu <item>" (`order.addItem`).
 - Full speech-to-cart pipeline: mic → pause detection → WAV → `POST /api/order` (Groq Whisper + Groq LLM) → validated ops → pure reducer → animated cart.
-- 33 tests pass (`npm test`). `tsc` and `next build` are clean.
+- 39 tests pass (`npm test`). `tsc` and `next build` are clean. `npm run eval` has 28 cases (incl. PaHe numbering and chicken pieces), 93-96% live.
 
 **Not done / next, in order:**
 1. **Vercel deploy. DONE.** Project `quick-order` on team `evanyudis-projects`, linked to `evanyudis/quick-order` (`main` auto-deploys to production), domain `quick-order.evanyudis.com`. Env var `GROQ_API_KEY` is set as sensitive (production). Typed input through the real LLM path was verified on the live domain from an iPhone. Demo URL: `https://quick-order.evanyudis.com/`. **`DEMO_KEY` was removed** (Nov 2026): an installed iOS PWA has its own storage and launches at `start_url`, so the key never reached it and the app opened locked. The endpoint is now protected by a same-origin check plus a per-IP limit (`lib/guard.ts`); a leftover `DEMO_KEY` env var in Vercel is unused.
-2. **Live verification with a real Groq key. DONE for the LLM step.** `npm run eval` scores 92-96% (22-23/24) on `openai/gpt-oss-20b` with `reasoning_effort: medium` (default, override with `GROQ_REASONING`). `low` loops and duplicates ops (~70%), `high` is worse (~79%). Only `gpt-oss-20b` and `whisper-large-v3` are enabled on the user's Groq org. Occasional Groq 400 "Failed to validate JSON" remains (about 1 in 24). Whisper has still not been run on real audio. In the sandbox run eval with `NODE_USE_ENV_PROXY=1`.
+2. **Live verification with a real Groq key. DONE for the LLM step.** `npm run eval` scores 92-96% (22-23/24) on `openai/gpt-oss-20b` with `reasoning_effort: medium` (default, override with `GROQ_REASONING`). `low` loops and duplicates ops (~70%), `high` is worse (~79%). Only `gpt-oss-20b` and `whisper-large-v3` are enabled on the user's Groq org. Groq's occasional 400 "Failed to validate JSON" is now retried once before the plain-JSON fallback (`lib/groq.ts`). Whisper has still not been run on real audio. In the sandbox run eval with `NODE_USE_ENV_PROXY=1`.
 3. **Real-microphone testing on an iPhone. Mic permission prompt verified; speaking not yet tested (Whisper, VAD, latency).** The recorder (`AudioWorklet` + pause detector) is unit-tested only on synthetic audio. Mic needs HTTPS, so test on the Vercel URL, in a **Safari tab** (not standalone PWA). Check: permission prompt, first syllable not clipped, latency from pause to item (target p50 < 1.5 s), full demo under 20 s.
 4. Tune VAD thresholds (`lib/vad.ts` `DEFAULT_VAD`, noise floor logic) from real recordings.
-5. Optional polish: sentence coalescing (several sentences → one LLM call; currently sequential), DESIGN.md (`/impeccable document`) once tokens are final, a menu sheet ("Lihat menu") with photos (PRD user stories 27–28, not built), uniform AI-generated photos (`docs/photo-brief.md`).
+5. Optional polish: sentence coalescing (several sentences → one LLM call; currently sequential), DESIGN.md (`/impeccable document`) once tokens are final, uniform AI-generated photos (`docs/photo-brief.md`), a real egg in the PaHe Spesial photo.
 
 ## Environment
 
@@ -33,7 +35,7 @@ Done and pushed (`main`):
 npm install
 cp .env.example .env.local     # GROQ_API_KEY (free: console.groq.com/keys)
 npm run dev                    # http://localhost:3000
-npm test                       # 33 tests, no key needed
+npm test                       # 39 tests, no key needed
 npm run eval                   # live LLM accuracy, needs key
 ```
 
@@ -90,4 +92,4 @@ Rules that matter:
 
 ## Known gaps vs the PRD (`docs/PRD.md`)
 
-The PRD was trimmed to demo scope. Differences from what shipped: no service worker or offline mode, no provider adapters, rate limiting is in-memory per serverless instance (best effort), access control is a same-origin check instead of a passcode, sequential LLM calls instead of coalescing, no "Lihat menu" sheet, Rubik instead of the originally proposed system fonts, keyword-parser fallback exists (not in the PRD). `docs/PRD.md` still describes the original intent; trust this file and the code where they differ.
+The PRD was trimmed to demo scope. Differences from what shipped: no service worker or offline mode, no provider adapters, rate limiting is in-memory per serverless instance (best effort), access control is a same-origin check instead of a passcode, sequential LLM calls instead of coalescing, the menu sheet has no item detail pages, Rubik instead of the originally proposed system fonts, keyword-parser fallback exists (not in the PRD). `docs/PRD.md` still describes the original intent; trust this file and the code where they differ.

@@ -2,7 +2,7 @@
 // the `?demo` mode (scripted mic) and typed text when GROQ_API_KEY is not set.
 // It emits the same Ops as the LLM path, so the rest of the app cannot tell the difference.
 
-import { byId, items, type MenuItem, type Size } from "@/lib/menu";
+import { byId, cleanMods, items, type MenuItem, type Size } from "@/lib/menu";
 import type { Line, Op } from "@/lib/cart";
 
 const NUM: Record<string, number> = {
@@ -12,7 +12,7 @@ const NUM: Record<string, number> = {
 const SIZE: Record<string, Size> = {
   large: "L", besar: "L", gede: "L", l: "L", medium: "M", sedang: "M", m: "M", small: "S", kecil: "S", s: "S",
 };
-const GENERIC = new Set([" burger ", " ayam "]);
+const GENERIC = new Set([" burger ", " ayam ", " pahe "]);
 
 const norm = (t: string) =>
   ` ${t.toLowerCase().replace(/[.,!?;]/g, " | ").replace(/(\w+)nya\b/g, "$1").replace(/\s+/g, " ").trim()} `;
@@ -21,9 +21,9 @@ const ALIASES = items
   .flatMap((it) => it.aliases.map((a) => ({ alias: ` ${a} `, item: it })))
   .sort((a, b) => b.alias.length - a.alias.length);
 
-function findItem(seg: string): { item: MenuItem; generic: boolean } | null {
+function findItem(seg: string): { item: MenuItem; generic: boolean; alias: string } | null {
   const hit = ALIASES.find((a) => seg.includes(a.alias));
-  return hit ? { item: hit.item, generic: GENERIC.has(hit.alias) } : null;
+  return hit ? { item: hit.item, generic: GENERIC.has(hit.alias), alias: hit.alias } : null;
 }
 function findQty(seg: string) {
   const d = seg.match(/ (\d+) /);
@@ -37,7 +37,8 @@ function findSize(seg: string) {
 }
 function findMods(seg: string, item?: MenuItem) {
   const pool = item?.modifiers ?? items.flatMap((i) => i.modifiers ?? []);
-  return [...new Set(pool.filter((m) => m.aliases.some((a) => seg.includes(` ${a} `))).map((m) => m.id))];
+  const ids = [...new Set(pool.filter((m) => m.aliases.some((a) => seg.includes(` ${a} `))).map((m) => m.id))];
+  return item ? cleanMods(item, ids) : ids;
 }
 
 type AddOp = Extract<Op, { type: "add" }>;
@@ -63,7 +64,8 @@ export function parseOffline(text: string, cart: Line[]): { ops: Op[]; unrecogni
     }
 
     const found = findItem(seg);
-    const qty = findQty(seg);
+    // The number in "pahe dua" names the bundle, so it must not be read as the quantity.
+    const qty = findQty(found ? seg.replace(found.alias, " ") : seg);
 
     // "yang satu tanpa es": split units off the most recent add.
     if (!found && pending.length) {

@@ -63,8 +63,11 @@ export async function interpret(userMessage: string): Promise<unknown> {
       }),
     });
 
-  let res = await request({ type: "json_schema", json_schema: { name: "cart_ops", schema: RESPONSE_SCHEMA } });
-  // Not every model accepts a schema; fall back to plain JSON mode (the prompt already describes the shape).
+  const schema = { type: "json_schema", json_schema: { name: "cart_ops", schema: RESPONSE_SCHEMA } };
+  let res = await request(schema);
+  // Groq occasionally rejects a generation that strayed from the schema ("Failed to validate JSON"); a second try
+  // usually passes. If it fails again, the model may not accept a schema at all: fall back to plain JSON mode.
+  if (res.status === 400) res = await request(schema);
   if (res.status === 400) res = await request({ type: "json_object" });
   const json = (await (await check(res)).json()) as { choices?: { message?: { content?: string } }[] };
   const content = json.choices?.[0]?.message?.content ?? "";

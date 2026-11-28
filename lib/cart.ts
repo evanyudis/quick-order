@@ -1,7 +1,7 @@
 // Pure cart logic: the cart shape, the operations the interpreter may emit,
 // and the reducer that applies them. No React, no network.
 
-import { byId, combos, items, unitPrice, type Size } from "@/lib/menu";
+import { byId, cleanMods, combos, items, unitPrice, type Size } from "@/lib/menu";
 
 export type Line = {
   id: string;
@@ -26,7 +26,7 @@ let counter = 0;
 export const newLineId = () => `l${++counter}`;
 
 export function lineTotal(l: Line) {
-  return (l.combo ? l.combo.price : unitPrice(byId[l.itemId], l.size)) * l.qty;
+  return (l.combo ? l.combo.price : unitPrice(byId[l.itemId], l.size, l.mods)) * l.qty;
 }
 
 export function cartTotal(lines: Line[]) {
@@ -62,13 +62,14 @@ export function applyOps(cart: Line[], ops: Op[], makeId: () => string = newLine
         line.size = op.size;
         line.review = line.review?.kind === "size" ? undefined : line.review;
       }
-      if (op.modifierIds) line.mods = [...op.modifierIds];
+      if (op.modifierIds) line.mods = cleanMods(byId[line.itemId], op.modifierIds);
       line.rev++;
       touched.add(line.id);
     } else {
       const item = byId[op.itemId];
       if (!item) continue;
       const size = item.sizes ? op.size : undefined;
+      const mods = cleanMods(item, op.modifierIds);
       const review: Line["review"] = op.ambiguous
         ? { kind: "item", candidates: items.filter((i) => i.category === item.category).map((i) => i.id) }
         : item.sizes && !size
@@ -77,13 +78,13 @@ export function applyOps(cart: Line[], ops: Op[], makeId: () => string = newLine
 
       const same = review
         ? undefined
-        : lines.find((l) => !l.combo && !l.review && l.itemId === item.id && l.size === size && sameMods(l.mods, op.modifierIds));
+        : lines.find((l) => !l.combo && !l.review && l.itemId === item.id && l.size === size && sameMods(l.mods, mods));
       if (same) {
         same.qty += op.qty;
         same.rev++;
         touched.add(same.id);
       } else {
-        const line: Line = { id: makeId(), itemId: item.id, qty: op.qty, size: item.sizes ? size ?? "M" : undefined, mods: [...op.modifierIds], rev: 0, review };
+        const line: Line = { id: makeId(), itemId: item.id, qty: op.qty, size: item.sizes ? size ?? "M" : undefined, mods, rev: 0, review };
         lines.push(line);
         touched.add(line.id);
       }
@@ -101,7 +102,7 @@ export function findCombo(lines: Line[]) {
     const picks = c.slots.map((s) => lines.find((l) => !l.combo && l.review?.kind !== "item" && byId[l.itemId].category === s.category));
     if (picks.every(Boolean)) {
       const parts = picks as Line[];
-      const full = parts.reduce((sum, l) => sum + unitPrice(byId[l.itemId], l.size), 0);
+      const full = parts.reduce((sum, l) => sum + unitPrice(byId[l.itemId], l.size, l.mods), 0); // a piece request keeps its surcharge
       return { combo: c, parts, price: full - c.saving, saving: c.saving };
     }
   }

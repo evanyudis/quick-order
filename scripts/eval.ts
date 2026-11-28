@@ -35,6 +35,10 @@ const CASES: Case[] = [
   { say: "hapus semuanya", cart: [line("l1", "burger-keju", 1), line("l2", "cola", 1, "M")], expect: [] },
   { say: "nasi putih satu dan ayam goreng krispi dua", expect: ["2 ayam-goreng", "1 nasi"] },
   { say: "es krim cone dua", expect: ["2 cone"] },
+  { say: "pahe dua satu", expect: ["1 pahe-2"] },
+  { say: "dua pahe satu", expect: ["2 pahe-1"] },
+  { say: "pahe spesial satu, ayamnya paha atas", expect: ["1 pahe-spesial paha-atas"] },
+  { say: "ayam goreng krispi dua, request dada", expect: ["2 ayam-goreng dada"] },
 ];
 
 const view = (lines: Line[]) =>
