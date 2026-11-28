@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, useReducedMotion, useTime, useTransform, type MotionValue } from "motion/react";
 import { ArrowUp, Check, Keyboard, Mic, Square, Undo2, X } from "lucide-react";
 import { brand, byId, rupiah, type Size } from "@/lib/menu";
@@ -197,27 +197,37 @@ export function MicButton({ order }: { order: Order }) {
   const ring = useTransform(order.level, [0, 1], [1, 1.5]);
   const ringOpacity = useTransform(order.level, [0, 1], [0.3, 0.14]);
   return (
-    <button
+    <motion.button
       aria-label={on ? "Berhenti mendengarkan" : "Pesan dengan suara"}
       aria-pressed={on}
       aria-busy={starting}
       disabled={starting}
       onClick={on ? order.stop : order.startMic}
-      className="press relative grid size-16 shrink-0 place-items-center rounded-full bg-[var(--brand)] text-[var(--on-brand)]"
+      // circle at rest, rounded square while recording: the shape itself says "this stops now"
+      initial={false}
+      animate={{ borderRadius: on ? 22 : 32 }}
+      transition={{ duration: reduce ? 0 : ms(220), ease: ease() }}
+      className="press relative grid size-16 shrink-0 place-items-center bg-[var(--brand)] text-[var(--on-brand)]"
     >
-      {on && !reduce && (
-        <>
-          {/* one-shot ripple: the mic just opened */}
+      <AnimatePresence initial={false}>
+        {on && !reduce && (
           <motion.span
+            key="ring"
             aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-full bg-[var(--brand)]"
-            initial={{ scale: 1, opacity: 0.35 }}
-            animate={{ scale: 1.7, opacity: 0 }}
-            transition={{ duration: ms(450), ease: EASE }}
-          />
-          <motion.span aria-hidden className="absolute inset-0 rounded-full bg-[var(--brand)]" style={{ scale: ring, opacity: ringOpacity }} />
-        </>
-      )}
+            className="pointer-events-none absolute inset-0 rounded-[inherit]"
+            exit={{ opacity: 0, transition: { duration: ms(200), ease: ease() } }}
+          >
+            {/* one-shot ripple: the mic just opened */}
+            <motion.span
+              className="absolute inset-0 rounded-[inherit] bg-[var(--brand)]"
+              initial={{ scale: 1, opacity: 0.35 }}
+              animate={{ scale: 1.7, opacity: 0 }}
+              transition={{ duration: ms(450), ease: EASE }}
+            />
+            <motion.span className="absolute inset-0 rounded-[inherit] bg-[var(--brand)]" style={{ scale: ring, opacity: ringOpacity }} />
+          </motion.span>
+        )}
+      </AnimatePresence>
       <span className="relative grid place-items-center">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
@@ -237,7 +247,7 @@ export function MicButton({ order }: { order: Order }) {
           </motion.span>
         </AnimatePresence>
       </span>
-    </button>
+    </motion.button>
   );
 }
 
@@ -281,13 +291,18 @@ export function UndoButton({ order }: { order: Order }) {
  * right once it has opened. They live outside the pill (send submits it through `form=`), so each can fade out on its
  * own while the pill collapses back.
  */
-export function Composer({ order, open, onClose }: { order: Order; open: boolean; onClose: () => void }) {
+export function Composer({
+  order, open, onClose, draft, setDraft, inputRef,
+}: {
+  order: Order; open: boolean; onClose: () => void; draft: string; setDraft: (v: string) => void; inputRef: RefObject<HTMLInputElement | null>;
+}) {
   const reduce = useReducedMotion();
-  const [text, setText] = useState("");
-  const close = () => {
-    setText("");
-    onClose();
-  };
+  const text = draft;
+  const close = onClose;
+  // The keyboard was already opened inside the tap by a proxy input; hand focus to the real one without closing it.
+  useLayoutEffect(() => {
+    if (open) inputRef.current?.focus({ preventScroll: true });
+  }, [open, inputRef]);
   const action = (delay: number) => ({
     initial: reduce ? (false as const) : { opacity: 0, x: 20 },
     animate: { opacity: 1, x: 0 },
@@ -306,15 +321,16 @@ export function Composer({ order, open, onClose }: { order: Order; open: boolean
           onSubmit={(e) => {
             e.preventDefault();
             order.submitText(text);
-            setText("");
+            setDraft("");
           }}
         >
           <label className="sr-only" htmlFor="order-text">Tulis pesanan</label>
           <motion.input
             id="order-text"
-            autoFocus
+            ref={inputRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && close()}
             placeholder="dua burger keju, cola large"
             enterKeyHint="send"
             autoComplete="off"
@@ -333,6 +349,7 @@ export function Composer({ order, open, onClose }: { order: Order; open: boolean
             form="order-form"
             aria-label="Kirim"
             disabled={!text.trim()}
+            onMouseDown={(e) => e.preventDefault()} // keep the keyboard up when sending
             {...action(100)}
             className="press pointer-events-auto absolute right-[56px] top-2 grid size-12 place-items-center rounded-full bg-[var(--ink)] text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--faint)]"
           >
@@ -344,6 +361,7 @@ export function Composer({ order, open, onClose }: { order: Order; open: boolean
             key="close"
             type="button"
             aria-label="Tutup ketik"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={close}
             {...action(140)}
             className="press pointer-events-auto absolute right-0 top-2 grid size-12 place-items-center rounded-full text-[var(--muted)]"
@@ -391,26 +409,48 @@ const FAN = [
   { id: "cola", rotate: 6 },
 ];
 
-export function EmptyState({ order }: { order: Order }) {
+export type EmptyDensity = "full" | "compact" | "tight";
+
+/**
+ * Shrinks in steps, not continuously, when the keyboard takes the room: compact shrinks the photos and drops the
+ * explanation, tight (small phones) drops the photos too. Headline and examples always stay.
+ */
+export function EmptyState({ order, density, onPick }: { order: Order; density: EmptyDensity; onPick: (text: string) => void }) {
   const reduce = useReducedMotion();
   const live = order.phase !== "idle";
+  const t = { duration: reduce ? 0 : ms(240), ease: EASE };
+  const photos = density === "full" ? 56 : density === "compact" ? 36 : 0;
   return (
     <div className="px-2">
-      <div className="mb-4 flex">
+      <motion.div
+        aria-hidden
+        className="flex overflow-hidden"
+        initial={false}
+        animate={{ height: photos, marginBottom: photos ? (density === "full" ? 16 : 10) : 0, opacity: photos ? 1 : 0 }}
+        transition={t}
+      >
         {FAN.map((f, i) => (
-          <span
+          <motion.span
             key={f.id}
-            className="relative block rounded-[12px] shadow-[0_0_0_2px_var(--bg)]"
-            style={{ rotate: `${f.rotate}deg`, marginLeft: i ? -12 : 0, zIndex: i === 1 ? 1 : 0 }}
+            className="relative block shrink-0 origin-top-left rounded-[12px] shadow-[0_0_0_2px_var(--bg)]"
+            initial={false}
+            animate={{ scale: density === "full" ? 1 : 36 / 56 }}
+            transition={t}
+            style={{ rotate: `${f.rotate}deg`, marginLeft: i ? (density === "full" ? -12 : -7) : 0, zIndex: i === 1 ? 1 : 0, width: 56, height: 56, marginRight: density === "full" ? 0 : -20 }}
           >
             <Thumb itemId={f.id} size={56} />
-          </span>
+          </motion.span>
         ))}
-      </div>
+      </motion.div>
       <p className="text-[20px] font-semibold tracking-[-0.015em]">Mau pesan apa?</p>
-      <p className="mt-1 text-pretty text-[15px] text-[var(--muted)]">
+      <motion.p
+        className="overflow-hidden text-pretty text-[15px] text-[var(--muted)]"
+        initial={false}
+        animate={{ height: density === "full" ? "auto" : 0, opacity: density === "full" ? 1 : 0, marginTop: density === "full" ? 4 : 0 }}
+        transition={t}
+      >
         {live ? "Sebut pesananmu. Jeda sebentar tiap selesai satu kalimat." : "Tap mic, lalu sebut pesananmu kayak ngomong ke pelayan."}
-      </p>
+      </motion.p>
       <AnimatePresence initial={false}>
         {!live && (
           <motion.div
@@ -421,13 +461,14 @@ export function EmptyState({ order }: { order: Order }) {
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, transition: { duration: ms(120), ease: ease() } }}
             transition={{ duration: ms(200), ease: ease() }}
           >
-            {EXAMPLES.map((t) => (
+            {EXAMPLES.map((e) => (
               <button
-                key={t}
-                onClick={() => order.submitText(t)}
+                key={e}
+                onMouseDown={(ev) => ev.preventDefault()} // do not steal focus from the input while typing
+                onClick={() => onPick(e)}
                 className="press h-10 rounded-full px-3.5 text-[14px] font-medium shadow-[inset_0_0_0_1px_var(--line-strong)]"
               >
-                “{t}”
+                “{e}”
               </button>
             ))}
           </motion.div>

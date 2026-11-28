@@ -78,6 +78,7 @@ export function useOrder() {
   const timers = useRef<number[]>([]);
   const speaking = useRef(false);
   const recorder = useRef<Recorder | null>(null);
+  const startToken = useRef(0); // bumped by stop(), so a mic that finishes opening after a stop is shut again
   const chain = useRef<Promise<void>>(Promise.resolve());
   const carryover = useRef("");
   const linesRef = useRef(lines);
@@ -179,6 +180,7 @@ export function useOrder() {
   );
 
   const stop = useCallback(() => {
+    startToken.current++;
     timers.current.forEach(clearTimeout);
     timers.current = [];
     speaking.current = false;
@@ -217,8 +219,9 @@ export function useOrder() {
     setError(null);
     carryover.current = "";
     setPhase("starting"); // getUserMedia can take a while, longer when the permission prompt is up
+    const token = startToken.current;
     try {
-      recorder.current = await startRecorder({
+      const rec = await startRecorder({
         onLevel: (v) => level.set(level.get() + (v - level.get()) * 0.5),
         onUtterance: (wav) => {
           const id = `u${++uid}`;
@@ -227,6 +230,11 @@ export function useOrder() {
         },
         onSessionEnd: stop,
       });
+      if (token !== startToken.current) {
+        rec.stop(); // stopped (or the composer opened) while the mic was still starting
+        return;
+      }
+      recorder.current = rec;
       setPhase("listening");
     } catch (e) {
       setPhase("idle");

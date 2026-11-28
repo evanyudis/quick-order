@@ -5,10 +5,11 @@
 // only a small receipt of what was understood.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useAnimate, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
 import { rupiah } from "@/lib/menu";
 import { BOUNCE, EASE, ENTER_MS, ease, ms, spring } from "@/lib/motion";
 import { lineTotal, useOrder, type Line, type Order, type Utterance } from "@/components/order/use-order";
+import { useKeyboard } from "@/components/order/use-keyboard";
 import {
   CheckoutSheet, Composer, ComboCard, EmptyState, Header, KeyboardButton, MicButton, ReviewChips, Rolling, Stepper,
   Thumb, UndoButton, VoiceWave, lineMeta, lineTitle, useStickToNewest,
@@ -26,6 +27,38 @@ export default function OrderScreen() {
     if (typing) typedBefore.current = true;
   }, [typing]);
   const [checkout, setCheckout] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [small, setSmall] = useState(false);
+  const proxyRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const kb = useKeyboard();
+  const dockY = useTransform(kb.lift, (v) => -v);
+  useEffect(() => setSmall(window.innerHeight < 700), []);
+
+  // The tap that opens the composer also opens the keyboard: iOS only allows that from inside the gesture, and the real
+  // input does not exist yet, so a proxy input takes focus now and the composer hands it over when it mounts.
+  const openComposer = () => {
+    if (order.phase !== "idle") order.stop(); // never keep recording behind a composer
+    proxyRef.current?.focus({ preventScroll: true });
+    kb.open();
+    setTyping(true);
+  };
+  const closeComposer = () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    kb.close();
+    setDraft("");
+    setTyping(false);
+  };
+  const pickExample = (text: string) => {
+    if (!typing) return order.submitText(text);
+    setDraft(text); // while typing an example only fills the input, so it can be edited before sending
+    inputRef.current?.focus({ preventScroll: true });
+  };
+
+  // Tap anywhere outside the dock closes the keyboard; dragging the cart down from its top does too.
+  const tap = useRef<{ x: number; y: number; t: number } | null>(null);
+  const drag = useRef<{ y: number; done: boolean } | null>(null);
+  const stuck = useRef(true); // the list is scrolled to its end, so it should stay there while the keyboard lifts the dock
   const pending = order.utterances.filter((u) => u.state === "thinking");
   const listRef = useStickToNewest(order.lines.length + pending.length);
   const { stagger } = useLanding(order);
@@ -38,13 +71,48 @@ export default function OrderScreen() {
     if (hasList) hadList.current = true;
   }, [hasList]);
 
+  useMotionValueEvent(kb.lift, "change", () => {
+    const el = listRef.current;
+    if (el && stuck.current) el.scrollTop = el.scrollHeight;
+  });
+
   const live = order.phase === "listening";
   const receipt = [...order.utterances].reverse().find((u) => u.shown > 0);
 
   return (
-    <div className="mx-auto flex h-full max-w-[480px] flex-col bg-[var(--bg)]">
+    <div
+      className="mx-auto flex h-full max-w-[480px] flex-col bg-[var(--bg)]"
+      onPointerDown={(e) => (tap.current = { x: e.clientX, y: e.clientY, t: e.timeStamp })}
+      onPointerUp={(e) => {
+        const d = tap.current;
+        tap.current = null;
+        if (!typing || !d || e.timeStamp - d.t > 400 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) return;
+        if ((e.target as Element).closest("[data-dock], button, a, input, [role=radio], [role=dialog]")) return;
+        closeComposer();
+      }}
+    >
+      <input ref={proxyRef} aria-hidden tabIndex={-1} inputMode="text" className="pointer-events-none fixed left-0 top-0 size-px opacity-0" />
       <Header order={order} />
-      <section ref={listRef} aria-label="Keranjang" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3">
+      <motion.section
+        ref={listRef}
+        data-scroll
+        aria-label="Keranjang"
+        style={{ paddingBottom: kb.lift }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+        onTouchStart={(e) => (drag.current = { y: e.touches[0].clientY, done: false })}
+        onTouchMove={(e) => {
+          const d = drag.current;
+          if (!typing || !d || d.done || e.currentTarget.scrollTop > 0) return;
+          if (e.touches[0].clientY - d.y > 24) {
+            d.done = true;
+            closeComposer();
+          }
+        }}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 [touch-action:pan-y]"
+      >
         {!hasList ? (
           <motion.div
             className="mt-auto pb-6"
@@ -52,7 +120,7 @@ export default function OrderScreen() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: ms(220), ease: ease() }}
           >
-            <EmptyState order={order} />
+            <EmptyState order={order} density={typing ? (small ? "tight" : "compact") : "full"} onPick={pickExample} />
           </motion.div>
         ) : (
           <ul className="mt-auto mb-3 flex flex-col">
@@ -68,22 +136,28 @@ export default function OrderScreen() {
         )}
         {/* The combo offer is part of the order, so it sits at the end of the cart, not in the dock. */}
         <ComboCard order={order} />
-      </section>
+      </motion.section>
 
-      <div className="border-t-[length:var(--hairline)] border-[var(--line)] bg-[var(--bg)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+      {/* The dock rides the keyboard with a transform; `layoutRoot` keeps the keyboard-to-composer morph measured relative to it. */}
+      <motion.div
+        layoutRoot
+        data-dock
+        style={{ y: dockY }}
+        className="relative z-10 border-t-[length:var(--hairline)] border-[var(--line)] bg-[var(--bg)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3"
+      >
 
         {/* input strip: the wave while the mic is open, then a small receipt of what was understood; undo and typing live here too */}
         <div className="mb-1 flex items-center gap-1">
-          <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 px-1" aria-live="polite">
+          <div className="flex min-h-[44px] min-w-0 flex-1 items-center px-1" aria-live="polite">
             <AnimatePresence initial={false}>
               {live && (
                 <motion.span
                   key="wave"
-                  className="shrink-0"
-                  initial={reduce ? false : { opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
-                  transition={{ duration: ms(150), ease: ease() }}
+                  className="shrink-0 overflow-hidden"
+                  initial={reduce ? false : { opacity: 0, width: 0, marginRight: 0 }}
+                  animate={{ opacity: 1, width: 32, marginRight: 12 }}
+                  exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, width: 0, marginRight: 0, transition: { duration: ms(200), ease: ease() } }}
+                  transition={{ duration: ms(220), ease: ease() }}
                 >
                   <VoiceWave level={order.level} />
                 </motion.span>
@@ -104,7 +178,7 @@ export default function OrderScreen() {
           <UndoButton order={order} />
           {/* fixed slot, so Undo does not shift when the button turns into the composer */}
           <span className="relative block size-11 shrink-0">
-            {!typing && <KeyboardButton onClick={() => setTyping(true)} settle={typedBefore.current} />}
+            {!typing && <KeyboardButton onClick={openComposer} settle={typedBefore.current} />}
           </span>
         </div>
 
@@ -148,8 +222,8 @@ export default function OrderScreen() {
                 <motion.div
                   className="shrink-0"
                   variants={{
-                    in: { scale: 1, filter: "blur(0px)", transition: { duration: reduce ? 0 : ms(220), delay: reduce ? 0 : ms(60), ease: EASE } },
-                    out: { scale: 0.6, filter: "blur(4px)", transition: { duration: reduce ? 0 : ms(140), ease: EASE } },
+                    in: { y: 0, scale: 1, filter: "blur(0px)", transition: { duration: reduce ? 0 : ms(220), delay: reduce ? 0 : ms(60), ease: EASE } },
+                    out: { y: -14, scale: 0.92, filter: "blur(4px)", transition: { duration: reduce ? 0 : ms(140), ease: EASE } },
                   }}
                 >
                   <MicButton order={order} />
@@ -178,9 +252,9 @@ export default function OrderScreen() {
               </motion.div>
             )}
           </AnimatePresence>
-          <Composer order={order} open={typing} onClose={() => setTyping(false)} />
+          <Composer order={order} open={typing} onClose={closeComposer} draft={draft} setDraft={setDraft} inputRef={inputRef} />
         </div>
-      </div>
+      </motion.div>
 
       <CheckoutSheet order={order} open={checkout} onClose={() => setCheckout(false)} />
     </div>
