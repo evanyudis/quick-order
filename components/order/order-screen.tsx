@@ -68,63 +68,91 @@ export default function OrderScreen() {
 
       <div className="border-t-[length:var(--hairline)] border-[var(--line)] bg-[var(--bg)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
 
-        {/* live strip: the wave while the mic is open, then a small receipt of what was understood */}
-        <div className="mb-2 flex min-h-[44px] items-center gap-3 px-1" aria-live="polite">
-          <AnimatePresence initial={false}>
-            {live && (
-              <motion.span
-                key="wave"
-                className="shrink-0"
-                initial={reduce ? false : { opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
-                transition={{ duration: ms(150), ease: ease() }}
-              >
-                <VoiceWave level={order.level} />
-              </motion.span>
-            )}
-          </AnimatePresence>
-          <div className="relative flex h-[44px] min-w-0 flex-1 flex-col justify-center overflow-hidden">
-            {order.error && order.phase === "idle" ? (
-              <p role="alert" className="text-[15px] leading-snug text-[var(--review)]">{order.error}</p>
-            ) : receipt ? (
-              <AnimatePresence initial={false} mode="popLayout">
-                <Receipt key={receipt.id} u={receipt} reduce={reduce} />
-              </AnimatePresence>
-            ) : live ? (
-              <p className="text-[15px] text-[var(--faint)]">Lagi dengerin…</p>
-            ) : null}
+        {/* input strip: the wave while the mic is open, then a small receipt of what was understood; undo and typing live here too */}
+        <div className="mb-1 flex items-center gap-1">
+          <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 px-1" aria-live="polite">
+            <AnimatePresence initial={false}>
+              {live && (
+                <motion.span
+                  key="wave"
+                  className="shrink-0"
+                  initial={reduce ? false : { opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+                  transition={{ duration: ms(150), ease: ease() }}
+                >
+                  <VoiceWave level={order.level} />
+                </motion.span>
+              )}
+            </AnimatePresence>
+            <div className="relative flex h-[44px] min-w-0 flex-1 flex-col justify-center overflow-hidden">
+              {order.error && order.phase === "idle" ? (
+                <p role="alert" className="text-[15px] leading-snug text-[var(--review)]">{order.error}</p>
+              ) : receipt ? (
+                <AnimatePresence initial={false} mode="popLayout">
+                  <Receipt key={receipt.id} u={receipt} reduce={reduce} />
+                </AnimatePresence>
+              ) : live ? (
+                <p className="text-[15px] text-[var(--faint)]">Lagi dengerin…</p>
+              ) : null}
+            </div>
           </div>
+          {!typing && (
+            <>
+              <UndoButton order={order} />
+              <KeyboardButton onClick={() => setTyping(true)} />
+            </>
+          )}
         </div>
 
-        {order.lines.length > 0 && !typing && (
-          <div className="mb-3 flex items-center gap-2">
-            <div className="min-w-0 flex-1 px-1">
-              <p className="text-[12px] text-[var(--muted)]">
-                <Rolling value={order.count} /> item
-              </p>
-              <Bump value={order.total}>
-                <Rolling value={rupiah(order.total)} className="text-[18px] font-semibold" />
-              </Bump>
-            </div>
-            <UndoButton order={order} />
-            <button
-              onClick={() => setCheckout(true)}
-              disabled={order.phase !== "idle"}
-              className="press h-11 rounded-full bg-[var(--ink)] px-5 text-[15px] font-semibold text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--muted)]"
-            >
-              Bayar
-            </button>
-          </div>
-        )}
-
+        {/* commit row, always at the very bottom: the mic stays centered, subtotal and Bayar flank it */}
         {typing ? (
           <TextComposer order={order} onClose={() => setTyping(false)} />
         ) : (
-          <div className="flex items-center justify-between">
-            <KeyboardButton onClick={() => setTyping(true)} />
+          <div className="flex items-center">
+            <div className="flex min-w-0 flex-1 items-center">
+              <AnimatePresence initial={false}>
+                {order.lines.length > 0 && (
+                  <motion.div
+                    key="subtotal"
+                    className="min-w-0 px-1"
+                    initial={reduce ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+                    transition={{ duration: ms(200), ease: ease() }}
+                  >
+                    <p className="text-[12px] text-[var(--muted)]">
+                      <Rolling value={order.count} /> item
+                    </p>
+                    <Bump value={order.total}>
+                      <Rolling value={rupiah(order.total)} className="text-[18px] font-semibold" />
+                    </Bump>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
             <MicButton order={order} />
-            <span className="size-12" />
+            <div className="flex min-w-0 flex-1 items-center justify-end">
+              <AnimatePresence initial={false}>
+                {order.lines.length > 0 && (
+                  <motion.div
+                    key="pay"
+                    initial={reduce ? false : { opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+                    transition={{ duration: ms(200), ease: ease() }}
+                  >
+                    <button
+                      onClick={() => setCheckout(true)}
+                      disabled={order.phase !== "idle"}
+                      className="press h-11 rounded-full bg-[var(--ink)] px-5 text-[15px] font-semibold text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--muted)]"
+                    >
+                      Bayar
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
         )}
       </div>

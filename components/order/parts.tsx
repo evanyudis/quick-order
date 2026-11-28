@@ -243,7 +243,7 @@ export function MicButton({ order }: { order: Order }) {
 
 export function KeyboardButton({ onClick }: { onClick: () => void }) {
   return (
-    <button aria-label="Ketik pesanan" onClick={onClick} className="press grid size-12 shrink-0 place-items-center rounded-full text-[var(--muted)]">
+    <button aria-label="Ketik pesanan" onClick={onClick} className="press grid size-11 shrink-0 place-items-center rounded-full text-[var(--muted)]">
       <Keyboard size={22} strokeWidth={1.75} />
     </button>
   );
@@ -252,7 +252,7 @@ export function KeyboardButton({ onClick }: { onClick: () => void }) {
 export function UndoButton({ order }: { order: Order }) {
   if (!order.undo || order.phase !== "idle") return null;
   return (
-    <button onClick={order.undo.run} className="press inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[14px] text-[var(--muted)]">
+    <button onClick={order.undo.run} className="press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] text-[var(--muted)]">
       <Undo2 size={16} /> Urungkan
     </button>
   );
