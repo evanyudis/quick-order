@@ -21,7 +21,7 @@ export type Utterance = {
   misses: string[]; // phrases the menu could not match
 };
 
-export type Phase = "idle" | "listening";
+export type Phase = "idle" | "starting" | "listening";
 
 export const DEMO_SCRIPT = [
   "Dua burger keju",
@@ -216,6 +216,7 @@ export function useOrder() {
     stop();
     setError(null);
     carryover.current = "";
+    setPhase("starting"); // getUserMedia can take a while, longer when the permission prompt is up
     try {
       recorder.current = await startRecorder({
         onLevel: (v) => level.set(level.get() + (v - level.get()) * 0.5),
@@ -228,6 +229,7 @@ export function useOrder() {
       });
       setPhase("listening");
     } catch (e) {
+      setPhase("idle");
       setError(MESSAGES[e instanceof MicError ? e.reason : "failed"]);
     }
   }, [level, send, stop]);

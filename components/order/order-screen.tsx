@@ -1,15 +1,17 @@
 "use client";
 
-// The order screen. A spoken item lands in the cart as a row that springs in from the dock, staggered per sentence.
+// The order screen. While the customer talks a wave answers "I hear you"; at each pause a placeholder row
+// holds the spot, then the real items spring in from the dock, staggered per sentence. The transcript is
+// only a small receipt of what was understood.
 
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { rupiah } from "@/lib/menu";
-import { BOUNCE, ENTER_MS, ease, ms, spring } from "@/lib/motion";
+import { BOUNCE, EASE, ENTER_MS, ease, ms, spring } from "@/lib/motion";
 import { lineTotal, useOrder, type Line, type Order, type Utterance } from "@/components/order/use-order";
 import {
-  CheckoutSheet, ComboCard, Header, KeyboardButton, MicButton, ReviewChips, Rolling, Stepper, TextComposer, ThinkingDots,
-  Thumb, UndoButton, lineMeta, lineTitle, useStickToNewest,
+  CheckoutSheet, ComboCard, EmptyState, Header, KeyboardButton, MicButton, ReviewChips, Rolling, Stepper, TextComposer,
+  Thumb, UndoButton, VoiceWave, lineMeta, lineTitle, useStickToNewest,
 } from "@/components/order/parts";
 
 const DIVIDER = "after:absolute after:bottom-0 after:left-[62px] after:right-0 after:h-[var(--hairline)] after:bg-[var(--line)] last:after:hidden";
@@ -20,26 +22,42 @@ export default function OrderScreen() {
   const reduce = !!useReducedMotion();
   const [typing, setTyping] = useState(false);
   const [checkout, setCheckout] = useState(false);
-  const listRef = useStickToNewest(order.lines.length);
+  const pending = order.utterances.filter((u) => u.state === "thinking");
+  const listRef = useStickToNewest(order.lines.length + pending.length);
   const { stagger } = useLanding(order);
   useAutoCheckout(order, setCheckout);
 
-  const recent = order.utterances.slice(-2);
+  const hasList = order.lines.length > 0 || pending.length > 0;
+  const hadList = useRef(false);
+  const emptyAgain = !hasList && hadList.current; // back to empty after "Mulai ulang": allowed to animate in
+  useEffect(() => {
+    if (hasList) hadList.current = true;
+  }, [hasList]);
+
+  const live = order.phase === "listening";
+  const receipt = [...order.utterances].reverse().find((u) => u.shown > 0);
 
   return (
     <div className="mx-auto flex h-full max-w-[480px] flex-col bg-[var(--bg)]">
       <Header order={order} />
       <section ref={listRef} aria-label="Keranjang" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3">
-        {order.lines.length === 0 ? (
-          <div className="mt-auto px-2 pb-6">
-            <p className="text-[20px] font-semibold tracking-[-0.015em]">Keranjang masih kosong</p>
-            <p className="mt-1 text-[15px] text-[var(--muted)]">Tap mic, lalu sebut pesananmu seperti ngomong ke pelayan.</p>
-          </div>
+        {!hasList ? (
+          <motion.div
+            className="mt-auto pb-6"
+            initial={reduce || !emptyAgain ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: ms(220), ease: ease() }}
+          >
+            <EmptyState order={order} />
+          </motion.div>
         ) : (
           <ul className="mt-auto mb-3 flex flex-col">
             <AnimatePresence initial={false}>
               {order.lines.map((l) => (
-                <Row key={l.id} line={l} order={order} reduce={reduce} stagger={stagger[l.id] ?? 0} />
+                <Row key={l.id} line={l} order={order} reduce={reduce} stagger={stagger[l.id]} />
+              ))}
+              {pending.map((u) => (
+                <PendingRow key={u.id} reduce={reduce} />
               ))}
             </AnimatePresence>
           </ul>
@@ -48,23 +66,35 @@ export default function OrderScreen() {
         <ComboCard order={order} />
       </section>
 
-      <div className="border-t-[length:var(--hairline)] border-[var(--line)] bg-[var(--bg)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-4">
+      <div className="border-t-[length:var(--hairline)] border-[var(--line)] bg-[var(--bg)] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
 
-        {/* transcript: the sentence being spoken + the one before it */}
-        <div className="relative mb-3 h-[68px] overflow-hidden px-1" aria-live="polite">
-          {order.error && order.phase === "idle" ? (
-            <p role="alert" className="pt-1 text-[15px] leading-snug text-[var(--review)]">{order.error}</p>
-          ) : recent.length === 0 ? (
-            <p className="pt-5 text-[15px] text-[var(--faint)]">{order.phase === "listening" ? "Mendengarkan…" : "Contoh: “dua burger keju, kentang large satu”"}</p>
-          ) : (
-            <div className="flex h-full flex-col justify-end">
+        {/* live strip: the wave while the mic is open, then a small receipt of what was understood */}
+        <div className="mb-2 flex min-h-[44px] items-center gap-3 px-1" aria-live="polite">
+          <AnimatePresence initial={false}>
+            {live && (
+              <motion.span
+                key="wave"
+                className="shrink-0"
+                initial={reduce ? false : { opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+                transition={{ duration: ms(150), ease: ease() }}
+              >
+                <VoiceWave level={order.level} />
+              </motion.span>
+            )}
+          </AnimatePresence>
+          <div className="relative flex h-[44px] min-w-0 flex-1 flex-col justify-center overflow-hidden">
+            {order.error && order.phase === "idle" ? (
+              <p role="alert" className="text-[15px] leading-snug text-[var(--review)]">{order.error}</p>
+            ) : receipt ? (
               <AnimatePresence initial={false} mode="popLayout">
-                {recent.map((u) => (
-                  <Sentence key={u.id} u={u} current={u === recent[recent.length - 1]} reduce={reduce} />
-                ))}
+                <Receipt key={receipt.id} u={receipt} reduce={reduce} />
               </AnimatePresence>
-            </div>
-          )}
+            ) : live ? (
+              <p className="text-[15px] text-[var(--faint)]">Lagi dengerin…</p>
+            ) : null}
+          </div>
         </div>
 
         {order.lines.length > 0 && !typing && (
@@ -73,12 +103,14 @@ export default function OrderScreen() {
               <p className="text-[12px] text-[var(--muted)]">
                 <Rolling value={order.count} /> item
               </p>
-              <Rolling value={rupiah(order.total)} className="text-[18px] font-semibold" />
+              <Bump value={order.total}>
+                <Rolling value={rupiah(order.total)} className="text-[18px] font-semibold" />
+              </Bump>
             </div>
             <UndoButton order={order} />
             <button
               onClick={() => setCheckout(true)}
-              disabled={order.phase === "listening"}
+              disabled={order.phase !== "idle"}
               className="press h-11 rounded-full bg-[var(--ink)] px-5 text-[15px] font-semibold text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--muted)]"
             >
               Bayar
@@ -102,39 +134,52 @@ export default function OrderScreen() {
   );
 }
 
-/* ---------------- transcript sentence ---------------- */
+/* ---------------- transcript receipt ---------------- */
 
-function Sentence({ u, current, reduce }: { u: Utterance; current: boolean; reduce: boolean }) {
+/** What was understood, small and muted. The cart is the proof; this only backs it up. */
+function Receipt({ u, reduce }: { u: Utterance; reduce: boolean }) {
   return (
     <motion.div
-      layout={reduce ? false : "position"}
-      initial={reduce ? false : { opacity: 0, y: 8 }}
+      initial={reduce ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={reduce ? { opacity: 0 } : { opacity: 0, y: -10, transition: { duration: ms(160), ease: ease() } }}
-      transition={{ duration: ms(220), ease: ease(), layout: { duration: ms(260), ease: IN_OUT } }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, transition: { duration: ms(140), ease: ease() } }}
+      transition={{ duration: ms(200), ease: ease() }}
     >
-      <div className="flex items-end gap-2">
-        <p
-          className={current ? "min-w-0 text-[18px] font-medium leading-snug" : "min-w-0 truncate text-[14px] leading-snug text-[var(--muted)]"}
-          style={{ transition: "color 200ms ease" }}
-        >
-          {u.words.slice(0, u.shown).map((w, i) => (
-            <motion.span
-              key={i}
-              initial={reduce ? false : { opacity: 0, filter: "blur(3px)" }}
-              animate={{ opacity: 1, filter: "blur(0px)" }}
-              transition={{ duration: ms(200), ease: ease() }}
-            >
-              {w}{" "}
-            </motion.span>
-          ))}
-          {u.state === "thinking" && current && <ThinkingDots />}
-        </p>
-      </div>
-      {current && u.state === "done" && u.misses.length > 0 && (
-        <p className="text-[13px] text-[var(--review)]">Belum ada di menu: {u.misses.join(", ")}</p>
+      <p className="truncate text-[15px] leading-snug text-[var(--muted)]">
+        {u.words.slice(0, u.shown).map((w, i) => (
+          <motion.span
+            key={i}
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: ms(160), ease: ease(), delay: u.state === "speaking" ? 0 : i * 0.025 }}
+          >
+            {w}{" "}
+          </motion.span>
+        ))}
+      </p>
+      {u.state === "done" && u.misses.length > 0 && (
+        <p className="truncate text-[13px] leading-snug text-[var(--review)]">Belum ada di menu: {u.misses.join(", ")}</p>
       )}
     </motion.div>
+  );
+}
+
+/** Scales a number up for a beat when it changes, so the eye catches the total moving. */
+function Bump({ value, children }: { value: number; children: ReactNode }) {
+  const [scope, animate] = useAnimate<HTMLSpanElement>();
+  const reduce = useReducedMotion();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!reduce && scope.current) void animate(scope.current, { scale: [1, 1.06, 1] }, { duration: ms(320), ease: EASE });
+  }, [value, reduce, animate, scope]);
+  return (
+    <span ref={scope} className="inline-block origin-left">
+      {children}
+    </span>
   );
 }
 
@@ -156,7 +201,10 @@ function RowBody({ line, thumb }: { line: Line; thumb?: React.ReactNode }) {
   );
 }
 
-function Row({ line, order, reduce, stagger }: { line: Line; order: Order; reduce: boolean; stagger: number }) {
+function Row({ line, order, reduce, stagger: fresh }: { line: Line; order: Order; reduce: boolean; stagger?: number }) {
+  // Captured at mount: the index only exists on the render where this line is new.
+  const [landing] = useState(fresh);
+  const stagger = landing ?? 0;
   const thumb = !reduce ? (
     <motion.span
       className="block shrink-0"
@@ -177,6 +225,15 @@ function Row({ line, order, reduce, stagger }: { line: Line; order: Order; reduc
       transition={{ ...spring(0.55, Math.max(BOUNCE, 0.25)), delay: stagger * 0.07, layout: { duration: ms(ENTER_MS), ease: IN_OUT } }}
       className={`relative px-2 py-3 ${DIVIDER}`}
     >
+      {!reduce && landing !== undefined && line.rev === 0 && (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-[14px] bg-[var(--brand-soft)]"
+          initial={{ opacity: 0.9 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: ms(700), delay: stagger * 0.07 + 0.12, ease: "easeOut" }}
+        />
+      )}
       {!reduce && line.rev > 0 && (
         <motion.span
           key={line.rev}
@@ -195,6 +252,30 @@ function Row({ line, order, reduce, stagger }: { line: Line; order: Order; reduc
       </div>
       <div className="relative pl-[60px]">
         <ReviewChips line={line} order={order} />
+      </div>
+    </motion.li>
+  );
+}
+
+/** Holds the spot where the items of a just-spoken sentence will land, so the pause never looks idle. */
+function PendingRow({ reduce }: { reduce: boolean }) {
+  return (
+    <motion.li
+      role="status"
+      aria-label="Memproses pesanan"
+      layout={reduce ? false : true}
+      initial={reduce ? false : { opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+      transition={{ ...spring(0.5, 0.2), layout: { duration: ms(ENTER_MS), ease: IN_OUT } }}
+      className={`relative px-2 py-3 ${DIVIDER}`}
+    >
+      <div className="pending flex items-center gap-3">
+        <span className="block size-12 shrink-0 rounded-[12px] bg-[var(--fill)]" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="block h-3.5 w-[60%] rounded-full bg-[var(--fill)]" />
+          <span className="block h-3 w-[35%] rounded-full bg-[var(--fill)]" />
+        </div>
       </div>
     </motion.li>
   );

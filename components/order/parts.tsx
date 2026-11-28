@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion, useTransform } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useTime, useTransform, type MotionValue } from "motion/react";
 import { ArrowUp, Check, Keyboard, Mic, Square, Undo2, X } from "lucide-react";
 import { brand, byId, rupiah, type Size } from "@/lib/menu";
 import { lineTotal, type Line, type Order } from "@/components/order/use-order";
-import { ease, ms, spring } from "@/lib/motion";
+import { EASE, ease, ms, spring } from "@/lib/motion";
 
 /* ---------------- naming ---------------- */
 
@@ -193,26 +193,47 @@ export function ComboCard({ order }: { order: Order }) {
 export function MicButton({ order }: { order: Order }) {
   const reduce = useReducedMotion();
   const on = order.phase === "listening";
+  const starting = order.phase === "starting";
   const ring = useTransform(order.level, [0, 1], [1, 1.5]);
   const ringOpacity = useTransform(order.level, [0, 1], [0.3, 0.14]);
   return (
     <button
       aria-label={on ? "Berhenti mendengarkan" : "Pesan dengan suara"}
       aria-pressed={on}
+      aria-busy={starting}
+      disabled={starting}
       onClick={on ? order.stop : order.startMic}
       className="press relative grid size-16 shrink-0 place-items-center rounded-full bg-[var(--brand)] text-[var(--on-brand)]"
     >
-      {on && !reduce && <motion.span aria-hidden className="absolute inset-0 rounded-full bg-[var(--brand)]" style={{ scale: ring, opacity: ringOpacity }} />}
+      {on && !reduce && (
+        <>
+          {/* one-shot ripple: the mic just opened */}
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-full bg-[var(--brand)]"
+            initial={{ scale: 1, opacity: 0.35 }}
+            animate={{ scale: 1.7, opacity: 0 }}
+            transition={{ duration: ms(450), ease: EASE }}
+          />
+          <motion.span aria-hidden className="absolute inset-0 rounded-full bg-[var(--brand)]" style={{ scale: ring, opacity: ringOpacity }} />
+        </>
+      )}
       <span className="relative grid place-items-center">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
-            key={on ? "stop" : "mic"}
+            key={starting ? "starting" : on ? "stop" : "mic"}
             initial={reduce ? false : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
             animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
             transition={{ duration: ms(150), ease: ease() }}
           >
-            {on ? <Square size={18} fill="currentColor" /> : <Mic size={26} />}
+            {starting ? (
+              <span className="spin block size-6 rounded-full border-2 border-current border-t-transparent" />
+            ) : on ? (
+              <Square size={18} fill="currentColor" />
+            ) : (
+              <Mic size={26} />
+            )}
           </motion.span>
         </AnimatePresence>
       </span>
@@ -229,7 +250,7 @@ export function KeyboardButton({ onClick }: { onClick: () => void }) {
 }
 
 export function UndoButton({ order }: { order: Order }) {
-  if (!order.undo || order.phase === "listening") return null;
+  if (!order.undo || order.phase !== "idle") return null;
   return (
     <button onClick={order.undo.run} className="press inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[14px] text-[var(--muted)]">
       <Undo2 size={16} /> Urungkan
@@ -269,19 +290,84 @@ export function TextComposer({ order, onClose }: { order: Order; onClose: () => 
   );
 }
 
-export function ThinkingDots() {
-  const reduce = useReducedMotion();
+/* ---------------- voice wave ---------------- */
+
+const BARS = [0.55, 0.85, 1, 0.8, 0.6];
+
+/** Five bars that follow the mic level while the customer talks. Pure transforms off a MotionValue, no re-renders. */
+export function VoiceWave({ level }: { level: MotionValue<number> }) {
+  const reduce = !!useReducedMotion();
   return (
-    <span role="status" aria-label="Memproses" className="ml-1 inline-flex gap-1 align-middle">
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          className="size-1.5 rounded-full bg-[var(--faint)]"
-          animate={reduce ? { opacity: 0.6 } : { opacity: [0.3, 1, 0.3] }}
-          transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15, ease: "linear" }}
-        />
+    <span aria-hidden className="flex h-6 items-center gap-[3px]">
+      {BARS.map((m, i) => (
+        <WaveBar key={i} level={level} weight={m} phase={i * 1.3} reduce={reduce} />
       ))}
     </span>
+  );
+}
+
+function WaveBar({ level, weight, phase, reduce }: { level: MotionValue<number>; weight: number; phase: number; reduce: boolean }) {
+  const time = useTime();
+  // The wobble is multiplied by the level, so bars only dance while there is voice; silence settles them flat.
+  const scaleY = useTransform([level, time], ([v, t]: number[]) => {
+    const wobble = 0.65 + 0.35 * Math.sin(t / 110 + phase);
+    return 0.15 + 0.85 * Math.min(1, v * weight * wobble);
+  });
+  return <motion.span className="block h-6 w-1 rounded-full bg-[var(--ink)]" style={{ scaleY: reduce ? 0.4 : scaleY }} />;
+}
+
+/* ---------------- empty cart ---------------- */
+
+const EXAMPLES = ["dua burger keju", "kentang large satu", "cola tanpa es"];
+const FAN = [
+  { id: "burger-keju", rotate: -6 },
+  { id: "kentang", rotate: 0 },
+  { id: "cola", rotate: 6 },
+];
+
+export function EmptyState({ order }: { order: Order }) {
+  const reduce = useReducedMotion();
+  const live = order.phase !== "idle";
+  return (
+    <div className="px-2">
+      <div className="mb-4 flex">
+        {FAN.map((f, i) => (
+          <span
+            key={f.id}
+            className="relative block rounded-[12px] shadow-[0_0_0_2px_var(--bg)]"
+            style={{ rotate: `${f.rotate}deg`, marginLeft: i ? -12 : 0, zIndex: i === 1 ? 1 : 0 }}
+          >
+            <Thumb itemId={f.id} size={56} />
+          </span>
+        ))}
+      </div>
+      <p className="text-[20px] font-semibold tracking-[-0.015em]">Mau pesan apa?</p>
+      <p className="mt-1 text-pretty text-[15px] text-[var(--muted)]">
+        {live ? "Sebut pesananmu. Jeda sebentar tiap selesai satu kalimat." : "Tap mic, lalu sebut pesananmu kayak ngomong ke pelayan."}
+      </p>
+      <AnimatePresence initial={false}>
+        {!live && (
+          <motion.div
+            key="examples"
+            className="mt-4 flex flex-wrap gap-2"
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, transition: { duration: ms(120), ease: ease() } }}
+            transition={{ duration: ms(200), ease: ease() }}
+          >
+            {EXAMPLES.map((t) => (
+              <button
+                key={t}
+                onClick={() => order.submitText(t)}
+                className="press h-10 rounded-full px-3.5 text-[14px] font-medium shadow-[inset_0_0_0_1px_var(--line-strong)]"
+              >
+                “{t}”
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
