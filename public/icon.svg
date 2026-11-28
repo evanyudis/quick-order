@@ -1,8 +1,116 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#d63a2b"/>
-  <g fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round">
-    <rect x="206" y="110" width="100" height="180" rx="50" fill="#ffffff" stroke="none"/>
-    <path d="M166 250a90 90 0 0 0 180 0"/>
-    <path d="M256 340v50"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Quick Order</title>
+  <!-- Burger Ngebut / Quick Order app icon. Original mark: three glass slabs, the patty is a voice wave.
+       Full-bleed square on purpose: iOS and Android apply their own corner masks. -->
+  <defs>
+    <!-- Field: deep ketchup red, lit from above -->
+    <radialGradient id="field" cx="512" cy="120" r="1000" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EC3A28"/>
+      <stop offset="0.5" stop-color="#CF2419"/>
+      <stop offset="1" stop-color="#7E100C"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.02"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#2E0402" stop-opacity="0.2"/>
+    </linearGradient>
+    <!-- Soft pool of light on the field behind the mark: what the glass refracts -->
+    <radialGradient id="glow" cx="512" cy="470" r="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF6A3A" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#FF6A3A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Mark geometry -->
+    <path id="bun-top" d="M236 454 C236 314 362 236 512 236 C662 236 788 314 788 454 Q788 478 764 478 L260 478 Q236 478 236 454 Z"/>
+    <path id="wave" d="M250.0 529.0 L253.7 529.0 L257.3 529.0 L260.9 529.0 L264.4 528.9 L267.9 528.9 L271.4 528.8 L274.8 528.6 L278.2 528.5 L281.7 528.3 L285.1 528.1 L288.7 527.9 L292.3 527.6 L295.9 527.3 L299.7 527.0 L303.6 526.7 L307.6 526.4 L311.7 526.2 L315.9 526.0 L320.3 525.8 L324.7 525.8 L329.3 525.8 L334.0 526.0 L338.7 526.2 L343.5 526.7 L348.3 527.3 L353.1 528.0 L357.9 528.9 L362.6 529.9 L367.2 531.0 L371.7 532.2 L376.0 533.4 L380.3 534.7 L384.3 536.0 L388.2 537.3 L391.9 538.5 L395.3 539.6 L398.6 540.6 L401.7 541.5 L404.5 542.3 L407.1 542.9 L409.4 543.4 L411.6 543.7 L413.5 543.9 L415.2 543.9 L416.9 543.9 L418.5 543.8 L420.1 543.6 L421.7 543.2 L423.5 542.8 L425.5 542.1 L427.6 541.3 L430.0 540.3 L432.6 539.0 L435.4 537.5 L438.4 535.8 L441.7 533.9 L445.1 531.9 L448.8 529.6 L452.7 527.2 L456.8 524.8 L461.1 522.3 L465.7 519.8 L470.6 517.3 L475.7 515.0 L481.1 512.8 L486.8 510.9 L492.8 509.2 L499.1 508.0 L505.5 507.3 L512.0 507.0 L518.5 507.3 L524.9 508.0 L531.2 509.2 L537.2 510.9 L542.9 512.8 L548.3 515.0 L553.4 517.3 L558.3 519.8 L562.9 522.3 L567.2 524.8 L571.3 527.2 L575.2 529.6 L578.9 531.9 L582.3 533.9 L585.6 535.8 L588.6 537.5 L591.4 539.0 L594.0 540.3 L596.4 541.3 L598.5 542.1 L600.5 542.8 L602.3 543.2 L603.9 543.6 L605.5 543.8 L607.1 543.9 L608.8 543.9 L610.5 543.9 L612.4 543.7 L614.6 543.4 L616.9 542.9 L619.5 542.3 L622.3 541.5 L625.4 540.6 L628.7 539.6 L632.1 538.5 L635.8 537.3 L639.7 536.0 L643.7 534.7 L648.0 533.4 L652.3 532.2 L656.8 531.0 L661.4 529.9 L666.1 528.9 L670.9 528.0 L675.7 527.3 L680.5 526.7 L685.3 526.2 L690.0 526.0 L694.7 525.8 L699.3 525.8 L703.7 525.8 L708.1 526.0 L712.3 526.2 L716.4 526.4 L720.4 526.7 L724.3 527.0 L728.1 527.3 L731.7 527.6 L735.3 527.9 L738.9 528.1 L742.3 528.3 L745.8 528.5 L749.2 528.6 L752.6 528.8 L756.1 528.9 L759.6 528.9 L763.1 529.0 L766.7 529.0 L770.3 529.0 L774.0 529.0 A35 35 0 0 1 774.0 599.0 L770.2 599.0 L766.4 599.0 L762.5 599.0 L758.5 598.9 L754.5 598.8 L750.5 598.7 L746.4 598.6 L742.3 598.4 L738.3 598.2 L734.3 597.9 L730.3 597.7 L726.4 597.4 L722.6 597.1 L718.9 596.8 L715.3 596.5 L711.8 596.3 L708.4 596.1 L705.2 595.9 L702.0 595.8 L699.0 595.8 L696.1 595.8 L693.3 595.9 L690.6 596.0 L687.9 596.3 L685.2 596.6 L682.5 597.0 L679.8 597.5 L677.0 598.1 L674.1 598.8 L671.1 599.6 L668.0 600.5 L664.7 601.5 L661.3 602.6 L657.7 603.8 L653.9 605.1 L649.9 606.3 L645.6 607.7 L641.2 608.9 L636.5 610.2 L631.6 611.3 L626.5 612.3 L621.2 613.1 L615.6 613.7 L609.9 613.9 L604.0 613.9 L598.1 613.4 L592.2 612.6 L586.4 611.4 L580.7 609.9 L575.2 608.1 L569.8 606.1 L564.7 603.9 L559.8 601.5 L555.2 599.0 L550.7 596.5 L546.5 594.1 L542.4 591.6 L538.6 589.3 L535.0 587.1 L531.7 585.1 L528.5 583.3 L525.6 581.7 L523.0 580.3 L520.6 579.2 L518.5 578.4 L516.8 577.8 L515.3 577.4 L514.0 577.2 L513.0 577.0 L512.0 577.0 L511.0 577.0 L510.0 577.2 L508.7 577.4 L507.2 577.8 L505.5 578.4 L503.4 579.2 L501.0 580.3 L498.4 581.7 L495.5 583.3 L492.3 585.1 L489.0 587.1 L485.4 589.3 L481.6 591.6 L477.5 594.1 L473.3 596.5 L468.8 599.0 L464.2 601.5 L459.3 603.9 L454.2 606.1 L448.8 608.1 L443.3 609.9 L437.6 611.4 L431.8 612.6 L425.9 613.4 L420.0 613.9 L414.1 613.9 L408.4 613.7 L402.8 613.1 L397.5 612.3 L392.4 611.3 L387.5 610.2 L382.8 608.9 L378.4 607.7 L374.1 606.3 L370.1 605.1 L366.3 603.8 L362.7 602.6 L359.3 601.5 L356.0 600.5 L352.9 599.6 L349.9 598.8 L347.0 598.1 L344.2 597.5 L341.5 597.0 L338.8 596.6 L336.1 596.3 L333.4 596.0 L330.7 595.9 L327.9 595.8 L325.0 595.8 L322.0 595.8 L318.8 595.9 L315.6 596.1 L312.2 596.3 L308.7 596.5 L305.1 596.8 L301.4 597.1 L297.6 597.4 L293.7 597.7 L289.7 597.9 L285.7 598.2 L281.7 598.4 L277.6 598.6 L273.5 598.7 L269.5 598.8 L265.5 598.9 L261.5 599.0 L257.6 599.0 L253.8 599.0 L250.0 599.0 A35 35 0 0 1 250.0 529.0 Z"/>
+    <path id="bun-bot" d="M236 674 Q236 650 260 650 L764 650 Q788 650 788 674 L788 690 C788 748 744 790 686 790 L338 790 C280 790 236 748 236 690 Z"/>
+
+    <!-- Glass tints -->
+    <linearGradient id="tint-y" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE27A" stop-opacity="0.93"/>
+      <stop offset="1" stop-color="#FFC82A" stop-opacity="0.86"/>
+    </linearGradient>
+    <linearGradient id="tint-w" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFF3E0" stop-opacity="0.93"/>
+    </linearGradient>
+    <!-- Specular rim: light from upper left, faint catch-light lower right -->
+    <linearGradient id="rim" x1="0.1" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="0.85" stop-color="#FFF4D0" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#FFF4D0" stop-opacity="0.75"/>
+    </linearGradient>
+    <!-- Inner highlight sweep -->
+    <radialGradient id="sweep" cx="0.3" cy="0.1" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <clipPath id="c-top"><use href="#bun-top"/></clipPath>
+    <clipPath id="c-wave"><use href="#wave"/></clipPath>
+    <clipPath id="c-bot"><use href="#bun-bot"/></clipPath>
+
+    <filter id="drop" x="-25%" y="-30%" width="150%" height="190%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#3E0503" flood-opacity="0.4"/>
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#3E0503" flood-opacity="0.22"/>
+    </filter>
+    <!-- Thick glass edge: a blurred inner stroke makes the rim denser than the centre -->
+    <filter id="edge" x="-10%" y="-20%" width="120%" height="140%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="blur3" x="-10%" y="-20%" width="120%" height="140%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <filter id="blur2" x="-10%" y="-20%" width="120%" height="140%">
+      <feGaussianBlur stdDeviation="1.2"/>
+    </filter>
+    <mask id="hi-bun-bot" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><use href="#bun-bot" fill="#fff"/><use href="#bun-bot" fill="#000" transform="translate(6 14)"/></mask>
+    <mask id="lo-bun-bot" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><use href="#bun-bot" fill="#fff"/><use href="#bun-bot" fill="#000" transform="translate(-4 -9)"/></mask>
+    <mask id="hi-wave" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><use href="#wave" fill="#fff"/><use href="#wave" fill="#000" transform="translate(6 14)"/></mask>
+    <mask id="lo-wave" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><use href="#wave" fill="#fff"/><use href="#wave" fill="#000" transform="translate(-4 -9)"/></mask>
+    <mask id="hi-bun-top" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><use href="#bun-top" fill="#fff"/><use href="#bun-top" fill="#000" transform="translate(6 14)"/></mask>
+    <mask id="lo-bun-top" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><use href="#bun-top" fill="#fff"/><use href="#bun-top" fill="#000" transform="translate(-4 -9)"/></mask>
+  </defs>
+
+  <!-- Field -->
+  <rect width="1024" height="1024" fill="url(#field)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <rect width="1024" height="1024" fill="url(#sheen)"/>
+
+  <g id="mark">
+    <g>
+      <g filter="url(#drop)"><use href="#bun-bot" fill="url(#tint-y)"/></g>
+      <g clip-path="url(#c-bot)">
+        <use href="#bun-bot" fill="none" stroke="#EE9A0C" stroke-width="46" stroke-opacity="0.55" filter="url(#edge)"/>
+        <use href="#bun-bot" fill="url(#sweep)"/>
+        <g filter="url(#blur3)"><use href="#bun-bot" fill="#FFFFFF" fill-opacity="0.75" mask="url(#hi-bun-bot)"/></g>
+        <g filter="url(#blur3)"><use href="#bun-bot" fill="#FFF2C8" fill-opacity="0.6" mask="url(#lo-bun-bot)"/></g>
+        <use href="#bun-bot" fill="none" stroke="url(#rim)" stroke-width="5"/>
+      </g>
+    </g>
+    <g>
+      <g filter="url(#drop)"><use href="#wave" fill="url(#tint-w)"/></g>
+      <g clip-path="url(#c-wave)">
+        <use href="#wave" fill="none" stroke="#EED6A8" stroke-width="46" stroke-opacity="0.55" filter="url(#edge)"/>
+        <use href="#wave" fill="url(#sweep)"/>
+        <g filter="url(#blur3)"><use href="#wave" fill="#FFFFFF" fill-opacity="0.75" mask="url(#hi-wave)"/></g>
+        <g filter="url(#blur3)"><use href="#wave" fill="#FFF2C8" fill-opacity="0.6" mask="url(#lo-wave)"/></g>
+        <use href="#wave" fill="none" stroke="url(#rim)" stroke-width="5"/>
+      </g>
+    </g>
+    <g>
+      <g filter="url(#drop)"><use href="#bun-top" fill="url(#tint-y)"/></g>
+      <g clip-path="url(#c-top)">
+        <use href="#bun-top" fill="none" stroke="#EE9A0C" stroke-width="46" stroke-opacity="0.55" filter="url(#edge)"/>
+        <use href="#bun-top" fill="url(#sweep)"/>
+        <g filter="url(#blur3)"><use href="#bun-top" fill="#FFFFFF" fill-opacity="0.75" mask="url(#hi-bun-top)"/></g>
+        <g filter="url(#blur3)"><use href="#bun-top" fill="#FFF2C8" fill-opacity="0.6" mask="url(#lo-bun-top)"/></g>
+        <use href="#bun-top" fill="none" stroke="url(#rim)" stroke-width="5"/>
+      </g>
+    </g>
   </g>
 </svg>
