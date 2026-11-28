@@ -241,11 +241,29 @@ export function MicButton({ order }: { order: Order }) {
   );
 }
 
-export function KeyboardButton({ onClick }: { onClick: () => void }) {
+const MORPH = { layout: { duration: ms(300), ease: EASE } };
+
+/** Collapsed state of the composer. It shares `layoutId` with the pill, so Motion morphs one into the other. */
+export function KeyboardButton({ onClick, settle }: { onClick: () => void; settle: boolean }) {
+  const reduce = useReducedMotion();
   return (
-    <button aria-label="Ketik pesanan" onClick={onClick} className="press grid size-11 shrink-0 place-items-center rounded-full text-[var(--muted)]">
-      <Keyboard size={22} strokeWidth={1.75} />
-    </button>
+    <motion.button
+      layoutId={reduce ? undefined : "compose"}
+      aria-label="Ketik pesanan"
+      onClick={onClick}
+      style={{ borderRadius: 9999 }}
+      transition={MORPH}
+      className="press absolute inset-0 grid place-items-center bg-[var(--fill)] text-[var(--muted)]"
+    >
+      {/* The icon waits for the pill to finish collapsing; stretched mid-morph it would smear. */}
+      <motion.span
+        initial={reduce || !settle ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: ms(140), delay: ms(160), ease: ease() }}
+      >
+        <Keyboard size={22} strokeWidth={1.75} />
+      </motion.span>
+    </motion.button>
   );
 }
 
@@ -258,35 +276,83 @@ export function UndoButton({ order }: { order: Order }) {
   );
 }
 
-export function TextComposer({ order, onClose }: { order: Order; onClose: () => void }) {
+/**
+ * The typing region of the commit row. The pill morphs out of the keyboard button; send and close slide in from the
+ * right once it has opened. They live outside the pill (send submits it through `form=`), so each can fade out on its
+ * own while the pill collapses back.
+ */
+export function Composer({ order, open, onClose }: { order: Order; open: boolean; onClose: () => void }) {
+  const reduce = useReducedMotion();
   const [text, setText] = useState("");
+  const close = () => {
+    setText("");
+    onClose();
+  };
+  const action = (delay: number) => ({
+    initial: reduce ? (false as const) : { opacity: 0, x: 20 },
+    animate: { opacity: 1, x: 0 },
+    exit: reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: 12, transition: { duration: ms(140), ease: ease() } },
+    transition: { duration: ms(220), delay: reduce ? 0 : ms(delay), ease: ease() },
+  });
   return (
-    <form
-      className="flex items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        order.submitText(text);
-        setText("");
-      }}
-    >
-      <label className="sr-only" htmlFor="order-text">Tulis pesanan</label>
-      <input
-        id="order-text"
-        autoFocus
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="dua burger keju, cola large"
-        enterKeyHint="send"
-        autoComplete="off"
-        className="h-12 min-w-0 flex-1 rounded-full bg-[var(--fill)] px-4 text-[16px] outline-none placeholder:text-[var(--faint)] focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]"
-      />
-      <button type="submit" aria-label="Kirim" disabled={!text.trim()} className="press grid size-12 place-items-center rounded-full bg-[var(--ink)] text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--faint)]">
-        <ArrowUp size={20} />
-      </button>
-      <button type="button" aria-label="Tutup ketik" onClick={onClose} className="press grid size-12 place-items-center rounded-full text-[var(--muted)]">
-        <X size={20} />
-      </button>
-    </form>
+    <div className="pointer-events-none absolute inset-0">
+      {open && (
+        <motion.form
+          id="order-form"
+          layoutId={reduce ? undefined : "compose"}
+          style={{ borderRadius: 9999 }}
+          transition={MORPH}
+          className="pointer-events-auto absolute inset-y-2 left-0 right-[112px] z-10 bg-[var(--fill)] focus-within:shadow-[inset_0_0_0_2px_var(--brand)] [transition:box-shadow_160ms_ease-out_220ms]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            order.submitText(text);
+            setText("");
+          }}
+        >
+          <label className="sr-only" htmlFor="order-text">Tulis pesanan</label>
+          <motion.input
+            id="order-text"
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="dua burger keju, cola large"
+            enterKeyHint="send"
+            autoComplete="off"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: ms(160), delay: ms(140), ease: ease() }}
+            className="size-full rounded-full bg-transparent px-4 text-[16px] outline-none placeholder:text-[var(--faint)]"
+          />
+        </motion.form>
+      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.button
+            key="send"
+            type="submit"
+            form="order-form"
+            aria-label="Kirim"
+            disabled={!text.trim()}
+            {...action(100)}
+            className="press pointer-events-auto absolute right-[56px] top-2 grid size-12 place-items-center rounded-full bg-[var(--ink)] text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--faint)]"
+          >
+            <ArrowUp size={20} />
+          </motion.button>
+        )}
+        {open && (
+          <motion.button
+            key="close"
+            type="button"
+            aria-label="Tutup ketik"
+            onClick={close}
+            {...action(140)}
+            className="press pointer-events-auto absolute right-0 top-2 grid size-12 place-items-center rounded-full text-[var(--muted)]"
+          >
+            <X size={20} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 

@@ -10,7 +10,7 @@ import { rupiah } from "@/lib/menu";
 import { BOUNCE, EASE, ENTER_MS, ease, ms, spring } from "@/lib/motion";
 import { lineTotal, useOrder, type Line, type Order, type Utterance } from "@/components/order/use-order";
 import {
-  CheckoutSheet, ComboCard, EmptyState, Header, KeyboardButton, MicButton, ReviewChips, Rolling, Stepper, TextComposer,
+  CheckoutSheet, Composer, ComboCard, EmptyState, Header, KeyboardButton, MicButton, ReviewChips, Rolling, Stepper,
   Thumb, UndoButton, VoiceWave, lineMeta, lineTitle, useStickToNewest,
 } from "@/components/order/parts";
 
@@ -21,6 +21,10 @@ export default function OrderScreen() {
   const order = useOrder();
   const reduce = !!useReducedMotion();
   const [typing, setTyping] = useState(false);
+  const typedBefore = useRef(false); // the keyboard icon only fades in when it comes back from the composer, never on page load
+  useEffect(() => {
+    if (typing) typedBefore.current = true;
+  }, [typing]);
   const [checkout, setCheckout] = useState(false);
   const pending = order.utterances.filter((u) => u.state === "thinking");
   const listRef = useStickToNewest(order.lines.length + pending.length);
@@ -97,64 +101,85 @@ export default function OrderScreen() {
               ) : null}
             </div>
           </div>
-          {!typing && (
-            <>
-              <UndoButton order={order} />
-              <KeyboardButton onClick={() => setTyping(true)} />
-            </>
-          )}
+          <UndoButton order={order} />
+          {/* fixed slot, so Undo does not shift when the button turns into the composer */}
+          <span className="relative block size-11 shrink-0">
+            {!typing && <KeyboardButton onClick={() => setTyping(true)} settle={typedBefore.current} />}
+          </span>
         </div>
 
-        {/* commit row, always at the very bottom: the mic stays centered, subtotal and Bayar flank it */}
-        {typing ? (
-          <TextComposer order={order} onClose={() => setTyping(false)} />
-        ) : (
-          <div className="flex items-center">
-            <div className="flex min-w-0 flex-1 items-center">
-              <AnimatePresence initial={false}>
-                {order.lines.length > 0 && (
-                  <motion.div
-                    key="subtotal"
-                    className="min-w-0 px-1"
-                    initial={reduce ? false : { opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
-                    transition={{ duration: ms(200), ease: ease() }}
-                  >
-                    <p className="text-[12px] text-[var(--muted)]">
-                      <Rolling value={order.count} /> item
-                    </p>
-                    <Bump value={order.total}>
-                      <Rolling value={rupiah(order.total)} className="text-[18px] font-semibold" />
-                    </Bump>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-            <MicButton order={order} />
-            <div className="flex min-w-0 flex-1 items-center justify-end">
-              <AnimatePresence initial={false}>
-                {order.lines.length > 0 && (
-                  <motion.div
-                    key="pay"
-                    initial={reduce ? false : { opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
-                    transition={{ duration: ms(200), ease: ease() }}
-                  >
-                    <button
-                      onClick={() => setCheckout(true)}
-                      disabled={order.phase !== "idle"}
-                      className="press h-11 rounded-full bg-[var(--ink)] px-5 text-[15px] font-semibold text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--muted)]"
-                    >
-                      Bayar
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        )}
+        {/* commit row, always at the very bottom: mic centered, subtotal and Bayar flanking it.
+            Typing swaps it for the composer: the keyboard button morphs into the pill and the mic dissolves. */}
+        <div className="relative h-16">
+          <AnimatePresence initial={false}>
+            {!typing && (
+              <motion.div
+                key="commit"
+                className="absolute inset-0 flex items-center"
+                initial={reduce ? false : "out"}
+                animate="in"
+                exit="out"
+                variants={{
+                  in: { opacity: 1, transition: { duration: reduce ? 0 : ms(220), delay: reduce ? 0 : ms(130), ease: EASE } },
+                  out: { opacity: 0, transition: { duration: reduce ? 0 : ms(140), ease: EASE } },
+                }}
+              >
+                <div className="flex min-w-0 flex-1 items-center">
+                  <AnimatePresence initial={false}>
+                    {order.lines.length > 0 && (
+                      <motion.div
+                        key="subtotal"
+                        className="min-w-0 px-1"
+                        initial={reduce ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+                        transition={{ duration: ms(200), ease: ease() }}
+                      >
+                        <p className="text-[12px] text-[var(--muted)]">
+                          <Rolling value={order.count} /> item
+                        </p>
+                        <Bump value={order.total}>
+                          <Rolling value={rupiah(order.total)} className="text-[18px] font-semibold" />
+                        </Bump>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+                <motion.div
+                  className="shrink-0"
+                  variants={{
+                    in: { scale: 1, filter: "blur(0px)", transition: { duration: reduce ? 0 : ms(220), delay: reduce ? 0 : ms(60), ease: EASE } },
+                    out: { scale: 0.6, filter: "blur(4px)", transition: { duration: reduce ? 0 : ms(140), ease: EASE } },
+                  }}
+                >
+                  <MicButton order={order} />
+                </motion.div>
+                <div className="flex min-w-0 flex-1 items-center justify-end">
+                  <AnimatePresence initial={false}>
+                    {order.lines.length > 0 && (
+                      <motion.div
+                        key="pay"
+                        initial={reduce ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, transition: { duration: ms(120), ease: ease() } }}
+                        transition={{ duration: ms(200), ease: ease() }}
+                      >
+                        <button
+                          onClick={() => setCheckout(true)}
+                          disabled={order.phase !== "idle"}
+                          className="press h-11 rounded-full bg-[var(--ink)] px-5 text-[15px] font-semibold text-[var(--bg)] disabled:bg-[var(--fill-strong)] disabled:text-[var(--muted)]"
+                        >
+                          Bayar
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <Composer order={order} open={typing} onClose={() => setTyping(false)} />
+        </div>
       </div>
 
       <CheckoutSheet order={order} open={checkout} onClose={() => setCheckout(false)} />
