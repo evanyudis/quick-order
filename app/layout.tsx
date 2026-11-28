@@ -10,7 +10,8 @@ export const metadata: Metadata = {
   description: "Pesan kayak di drive-thru: tinggal ngomong, item langsung masuk keranjang.",
   appleWebApp: { capable: true, title: "Quick Order", statusBarStyle: "default" },
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  // iOS ignores SVG for the Home Screen icon: it needs a PNG, and it applies its own corner mask.
+  icons: { icon: "/icon.svg", apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }] },
 };
 
 export const viewport: Viewport = {
