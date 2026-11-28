@@ -8,7 +8,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValue } from "motion/react";
 import { byId, type Size } from "@/lib/menu";
 import { applyOps, cartTotal, findCombo, lineTotal, newLineId, type ApplyResult, type Line, type Op } from "@/lib/cart";
-import { demoKey } from "@/lib/demo-key";
 import { parseOffline } from "@/lib/offline-parser";
 import { MicError, startRecorder, type Recorder } from "@/components/order/recorder";
 
@@ -50,7 +49,8 @@ const MESSAGES: Record<string, string> = {
   unsupported: "Browser ini belum bisa merekam suara. Ketik pesananmu saja.",
   failed: "Mikrofon tidak bisa dipakai. Ketik pesananmu saja.",
   quota_exhausted: "Layanan suara lagi penuh. Tunggu sebentar atau ketik pesananmu.",
-  unauthorized: "Layanan suara terkunci. Buka dari link demo yang benar.",
+  forbidden: "Layanan suara cuma jalan dari situs Quick Order.",
+  rate_limited: "Kebanyakan pesanan dalam waktu singkat. Tunggu sebentar atau ketik pesananmu.",
   no_key: "Layanan suara belum aktif. Ketik pesananmu atau tambah ?demo di link.",
   too_large: "Kalimatnya terlalu panjang. Coba dipotong.",
   network: "Koneksi bermasalah. Coba lagi.",
@@ -147,7 +147,7 @@ export function useOrder() {
 
           let res: Response;
           try {
-            res = await fetch("/api/order", { method: "POST", headers: { "x-demo-key": demoKey() }, body: form });
+            res = await fetch("/api/order", { method: "POST", body: form });
           } catch {
             throw new ApiError("network");
           }
@@ -157,8 +157,8 @@ export function useOrder() {
           settle(uttId, data.transcript, data.ops, data.unrecognized);
         } catch (e) {
           const code = e instanceof ApiError ? e.code : "provider_error";
-          // Typed text still works without a server key: use the keyword parser instead of failing.
-          if (payload.text !== undefined && (code === "no_key" || code === "network")) {
+          // Typed text keeps working when voice is unavailable: use the keyword parser instead of failing.
+          if (payload.text !== undefined && ["no_key", "network", "rate_limited", "quota_exhausted"].includes(code)) {
             const { ops, unrecognized } = parseOffline(payload.text, linesRef.current);
             settle(uttId, payload.text, ops, unrecognized);
           } else {

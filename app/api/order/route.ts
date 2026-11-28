@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server";
 import type { Line } from "@/lib/cart";
 import { GroqError, interpret, transcribe } from "@/lib/groq";
+import { clientId, fromOwnSite, overLimit } from "@/lib/guard";
 import { isHallucination, sttPrompt, userMessage } from "@/lib/interpreter";
 import { validateOps } from "@/lib/ops";
 
@@ -13,8 +14,10 @@ export const maxDuration = 30;
 const MAX_AUDIO_BYTES = 1_000_000;
 const MAX_TEXT = 500;
 
-type ErrorCode = "unauthorized" | "bad_request" | "too_large" | "no_key" | "quota_exhausted" | "provider_error";
-const STATUS: Record<ErrorCode, number> = { unauthorized: 401, bad_request: 400, too_large: 413, no_key: 503, quota_exhausted: 429, provider_error: 502 };
+type ErrorCode = "forbidden" | "rate_limited" | "bad_request" | "too_large" | "no_key" | "quota_exhausted" | "provider_error";
+const STATUS: Record<ErrorCode, number> = {
+  forbidden: 403, rate_limited: 429, bad_request: 400, too_large: 413, no_key: 503, quota_exhausted: 429, provider_error: 502,
+};
 const fail = (code: ErrorCode, message?: string) => NextResponse.json({ error: code, message }, { status: STATUS[code] });
 
 function parseCart(raw: FormDataEntryValue | null): Line[] | null {
@@ -31,9 +34,11 @@ function parseCart(raw: FormDataEntryValue | null): Line[] | null {
 }
 
 export async function POST(request: Request) {
-  // The endpoint spends the owner's Groq quota, so it is locked behind a passcode when one is set.
-  const demoKey = process.env.DEMO_KEY;
-  if (demoKey && request.headers.get("x-demo-key") !== demoKey) return fail("unauthorized");
+  // The endpoint spends the owner's Groq quota: only the app's own pages may call it, within a small per-client budget.
+  // VOICE_DISABLED is the emergency off switch (typed input keeps working through the keyword parser).
+  if (process.env.VOICE_DISABLED) return fail("no_key", "Voice is switched off");
+  if (!fromOwnSite(request)) return fail("forbidden");
+  if (overLimit(clientId(request))) return fail("rate_limited");
 
   let form: FormData;
   try {

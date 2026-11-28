@@ -16,3 +16,5 @@ Karena akurasi diprioritaskan, audio tiap Utterance (WAV 16kHz) dikirim ke satu 
 - **OpenRouter Whisper**: berbayar, walau murah.
 - **Wispr Flow API**: harga belum terverifikasi.
 - **OpenWhispr**: berupa aplikasi desktop, bukan backend web.
+
+**Update (Nov 2026):** `DEMO_KEY` dihapus. PWA yang di-install di iOS punya storage sendiri dan selalu mulai dari `start_url`, jadi key tidak pernah sampai dan app terkunci. Penggantinya: endpoint hanya menerima request dari halaman app sendiri (cek `Origin`) dengan batas 30 kalimat per IP per 10 menit (`lib/guard.ts`), plus `VOICE_DISABLED` sebagai saklar darurat. `GROQ_API_KEY` tetap hanya di env server, jadi clone dan fork tidak pernah membawanya.

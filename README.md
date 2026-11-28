@@ -36,11 +36,10 @@ Without a key the app still works: typed sentences use a small keyword parser, a
 |---|---|
 | `/` | The app, real microphone |
 | `/?demo` | Scripted microphone, no key needed |
-| `/?key=<DEMO_KEY>` | Unlocks `/api/order` when `DEMO_KEY` is set (remembered for the tab) |
 
 ## Deploy
 
-Vercel, no database. Set `GROQ_API_KEY`, and set `DEMO_KEY` so strangers cannot spend your free Groq quota. The endpoint also rejects audio over 1 MB and text over 500 characters.
+Vercel, no database. Set `GROQ_API_KEY` as an environment variable; it never leaves the server, so clones and forks need their own. On the deployed domain, `/api/order` only answers the app's own pages (same-origin check), allows 30 sentences per client per 10 minutes, and rejects audio over 1 MB and text over 500 characters. Set `VOICE_DISABLED=1` to switch voice off without a redeploy of code.
 
 ## Tests
 

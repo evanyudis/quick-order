@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { POST } from "@/app/api/order/route";
+import { LIMIT, resetLimits } from "@/lib/guard";
 
 const realFetch = globalThis.fetch;
 let calls: { url: string; body?: unknown }[] = [];
@@ -21,12 +22,13 @@ const llmReply = (content: unknown) => json({ choices: [{ message: { content: JS
 function req(fields: Record<string, string | Blob>, headers: Record<string, string> = {}) {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
-  return new Request("http://localhost/api/order", { method: "POST", body: form, headers });
+  return new Request("http://localhost/api/order", { method: "POST", body: form, headers: { origin: "http://localhost", ...headers } });
 }
 
 beforeEach(() => {
   process.env.GROQ_API_KEY = "test-key";
-  delete process.env.DEMO_KEY;
+  delete process.env.VOICE_DISABLED;
+  resetLimits();
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
@@ -78,13 +80,26 @@ test("the model cannot target a line that is not in the cart", async () => {
   assert.deepEqual(body.unrecognized, ["l42"]);
 });
 
-test("a wrong or missing passcode is refused before any Groq call", async () => {
-  process.env.DEMO_KEY = "s3cret";
+test("only the app's own pages may call it, before any Groq call", async () => {
   groq({ llm: () => llmReply({ ops: [], carryover: "", unrecognized: [] }) });
-  assert.equal((await POST(req({ text: "burger", cart: "[]" }))).status, 401);
-  assert.equal((await POST(req({ text: "burger", cart: "[]" }, { "x-demo-key": "nope" }))).status, 401);
+  assert.equal((await POST(req({ text: "burger", cart: "[]" }, { origin: "https://evil.example" }))).status, 403);
+  const noOrigin = new Request("http://localhost/api/order", { method: "POST", body: new FormData() });
+  assert.equal((await POST(noOrigin)).status, 403);
   assert.equal(calls.length, 0);
-  assert.equal((await POST(req({ text: "burger", cart: "[]" }, { "x-demo-key": "s3cret" }))).status, 200);
+  assert.equal((await POST(req({ text: "burger", cart: "[]" }))).status, 200);
+});
+
+test("each client gets a small budget, and voice can be switched off", async () => {
+  groq({ llm: () => llmReply({ ops: [], carryover: "", unrecognized: [] }) });
+  const from = (ip: string) => req({ text: "burger", cart: "[]" }, { "x-forwarded-for": ip });
+  for (let i = 0; i < LIMIT; i++) assert.equal((await POST(from("1.1.1.1"))).status, 200);
+  const over = await POST(from("1.1.1.1"));
+  assert.equal(over.status, 429);
+  assert.equal((await over.json()).error, "rate_limited");
+  assert.equal((await POST(from("2.2.2.2"))).status, 200, "another client is unaffected");
+
+  process.env.VOICE_DISABLED = "1";
+  assert.equal((await POST(from("3.3.3.3"))).status, 503);
 });
 
 test("oversized audio and text are rejected", async () => {

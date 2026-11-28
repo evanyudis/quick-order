@@ -21,7 +21,7 @@ Done and pushed (`main`):
 - 33 tests pass (`npm test`). `tsc` and `next build` are clean.
 
 **Not done / next, in order:**
-1. **Vercel deploy. DONE.** Project `quick-order` on team `evanyudis-projects`, linked to `evanyudis/quick-order` (`main` auto-deploys to production), domain `quick-order.evanyudis.com`. Env vars `GROQ_API_KEY` and `DEMO_KEY` are set as sensitive (production). Typed input through the real LLM path was verified on the live domain from an iPhone. The demo URL is `https://quick-order.evanyudis.com/?key=<DEMO_KEY>`; the key is stored in Vercel and with Evan.
+1. **Vercel deploy. DONE.** Project `quick-order` on team `evanyudis-projects`, linked to `evanyudis/quick-order` (`main` auto-deploys to production), domain `quick-order.evanyudis.com`. Env var `GROQ_API_KEY` is set as sensitive (production). Typed input through the real LLM path was verified on the live domain from an iPhone. Demo URL: `https://quick-order.evanyudis.com/`. **`DEMO_KEY` was removed** (Nov 2026): an installed iOS PWA has its own storage and launches at `start_url`, so the key never reached it and the app opened locked. The endpoint is now protected by a same-origin check plus a per-IP limit (`lib/guard.ts`); a leftover `DEMO_KEY` env var in Vercel is unused.
 2. **Live verification with a real Groq key. DONE for the LLM step.** `npm run eval` scores 92-96% (22-23/24) on `openai/gpt-oss-20b` with `reasoning_effort: medium` (default, override with `GROQ_REASONING`). `low` loops and duplicates ops (~70%), `high` is worse (~79%). Only `gpt-oss-20b` and `whisper-large-v3` are enabled on the user's Groq org. Occasional Groq 400 "Failed to validate JSON" remains (about 1 in 24). Whisper has still not been run on real audio. In the sandbox run eval with `NODE_USE_ENV_PROXY=1`.
 3. **Real-microphone testing on an iPhone. Mic permission prompt verified; speaking not yet tested (Whisper, VAD, latency).** The recorder (`AudioWorklet` + pause detector) is unit-tested only on synthetic audio. Mic needs HTTPS, so test on the Vercel URL, in a **Safari tab** (not standalone PWA). Check: permission prompt, first syllable not clipped, latency from pause to item (target p50 < 1.5 s), full demo under 20 s.
 4. Tune VAD thresholds (`lib/vad.ts` `DEFAULT_VAD`, noise floor logic) from real recordings.
@@ -31,22 +31,22 @@ Done and pushed (`main`):
 
 ```bash
 npm install
-cp .env.example .env.local     # GROQ_API_KEY (free: console.groq.com/keys); DEMO_KEY optional locally
+cp .env.example .env.local     # GROQ_API_KEY (free: console.groq.com/keys)
 npm run dev                    # http://localhost:3000
 npm test                       # 33 tests, no key needed
 npm run eval                   # live LLM accuracy, needs key
 ```
 
-Env vars: `GROQ_API_KEY` (required for voice), `DEMO_KEY` (when set, `/api/order` requires header `x-demo-key`; the client reads it from `?key=` and keeps it in `sessionStorage`), optional `GROQ_STT_MODEL` (default `whisper-large-v3`), `GROQ_LLM_MODEL` (default `openai/gpt-oss-20b`). **Never commit secrets or paste them in chat.**
+Env vars: `GROQ_API_KEY` (required for voice; server-only, so clones and forks never get it), `VOICE_DISABLED=1` (emergency off switch, typed orders fall back to the keyword parser), optional `GROQ_STT_MODEL` (default `whisper-large-v3`), `GROQ_LLM_MODEL` (default `openai/gpt-oss-20b`). **Never commit secrets or paste them in chat.**
 
-URL modes: `/` real mic · `/?demo` scripted mic, no key needed · `/?key=…` unlock when `DEMO_KEY` is set. Without a key, typed sentences fall back to a keyword parser so the screen still works.
+URL modes: `/` real mic · `/?demo` scripted mic, no Groq needed. When voice is unavailable (no key, rate limited, quota, network), typed sentences fall back to a keyword parser so the screen still works.
 
 ## Architecture
 
 ```
 components/order/recorder.ts   AudioWorklet PCM capture → lib/vad.ts → lib/audio.ts encodeWav (16 kHz mono)
 components/order/use-order.ts  state hook: queue sentences sequentially, POST /api/order, apply ops, undo, combo, errors
-app/api/order/route.ts         guard (DEMO_KEY, size limits) → lib/groq.ts → lib/ops.ts validate
+app/api/order/route.ts         guard (lib/guard.ts: same-origin + 30 req/10 min per IP, size limits) → lib/groq.ts → lib/ops.ts validate
 lib/cart.ts                    Line/Op types, applyOps reducer (pure), findCombo, totals
 lib/ops.ts                     validateOps: LLM output is untrusted; invented items/lines are dropped
 lib/interpreter.ts             system prompt (≤~1.2K tokens), JSON schema, Whisper prompt, hallucination blocklist
@@ -90,4 +90,4 @@ Rules that matter:
 
 ## Known gaps vs the PRD (`docs/PRD.md`)
 
-The PRD was trimmed to demo scope. Differences from what shipped: no service worker or offline mode, no provider adapters, no rate limiting (only `DEMO_KEY` + size caps), sequential LLM calls instead of coalescing, no "Lihat menu" sheet, Rubik instead of the originally proposed system fonts, keyword-parser fallback exists (not in the PRD). `docs/PRD.md` still describes the original intent; trust this file and the code where they differ.
+The PRD was trimmed to demo scope. Differences from what shipped: no service worker or offline mode, no provider adapters, rate limiting is in-memory per serverless instance (best effort), access control is a same-origin check instead of a passcode, sequential LLM calls instead of coalescing, no "Lihat menu" sheet, Rubik instead of the originally proposed system fonts, keyword-parser fallback exists (not in the PRD). `docs/PRD.md` still describes the original intent; trust this file and the code where they differ.
