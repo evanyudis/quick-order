@@ -52,6 +52,7 @@ export const RESPONSE_SCHEMA = {
   properties: {
     ops: {
       type: "array",
+      maxItems: 8,
       items: {
         type: "object",
         additionalProperties: false,

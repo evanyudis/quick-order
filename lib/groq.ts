@@ -54,7 +54,7 @@ export async function interpret(userMessage: string): Promise<unknown> {
         model: model.llm(),
         temperature: 0,
         max_tokens: 600,
-        reasoning_effort: "low",
+        reasoning_effort: process.env.GROQ_REASONING || "medium",
         response_format: responseFormat,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
