@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "Quick Order",
   description: "Pesan kayak di drive-thru: tinggal ngomong, item langsung masuk keranjang.",
   appleWebApp: { capable: true, title: "Quick Order", statusBarStyle: "default" },
+  manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg", apple: "/icon.svg" },
 };
 

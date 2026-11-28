@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValue } from "motion/react";
 import { byId, type Size } from "@/lib/menu";
 import { applyOps, cartTotal, findCombo, lineTotal, newLineId, type ApplyResult, type Line, type Op } from "@/lib/cart";
+import { demoKey } from "@/lib/demo-key";
 import { parseOffline } from "@/lib/offline-parser";
 import { MicError, startRecorder, type Recorder } from "@/components/order/recorder";
 
@@ -41,16 +42,6 @@ let uid = 0;
 class ApiError extends Error {
   constructor(public code: string) {
     super(code);
-  }
-}
-
-function demoKey() {
-  try {
-    const fromUrl = new URLSearchParams(window.location.search).get("key");
-    if (fromUrl) window.sessionStorage.setItem("demo-key", fromUrl);
-    return window.sessionStorage.getItem("demo-key") ?? "";
-  } catch {
-    return "";
   }
 }
 
